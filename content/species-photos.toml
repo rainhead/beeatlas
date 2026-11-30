@@ -8179,7 +8179,7 @@ description = ""
   ordering = 3
   provenance = "seeder"
 
-[species."Lasioglossum heterorhinus"]
+[species."Lasioglossum heterorhinum"]
 description = ""
 
 [species."Lasioglossum hyalinum"]
@@ -10389,7 +10389,7 @@ description = ""
 [species."Melissodes menuachus"]
 description = ""
 
-[species."Melissodes metenuus"]
+[species."Melissodes metenua"]
 description = ""
 
 [species."Melissodes microstictus"]
