@@ -19,7 +19,7 @@
 # was byte-identical to the one maderas had been running (checked 2026-10-22).
 
 uv	f68d291c75783122dad58ab77def0e13f3233f358731db5d6d7e8715603b928f	https://github.com/astral-sh/uv/releases/download/0.13.5/uv-x86_64-unknown-linux-gnu.tar.gz
-duckdb	c6507206baf7793c6013dbd82368469a45f20dc0e17a6f92f204602f652ed2bc	https://github.com/duckdb/duckdb/releases/download/v2.0.0/duckdb-cli-linux-amd64.tar.gz
+duckdb	b676268be4d39e4e41a904442c9796c9914e645cc085c7505f048f2c992b5eca	https://github.com/duckdb/duckdb/releases/download/v2.0.1/duckdb-cli-linux-amd64.tar.gz
 litestream	cfb371176d164437ae869f8351cfde49bd1804ae71c61923f75c9cba9c9c006d	https://github.com/benbjohnson/litestream/releases/download/v0.5.17/litestream-0.5.17-linux-x86_64.tar.gz
 pmtiles	3ed7dbf4ec2e6dfe5e25b6f70d1ffc932729f93c86db353bf514dd71010a312f	https://github.com/protomaps/go-pmtiles/releases/download/v1.31.2/go-pmtiles_1.31.2_Linux_x86_64.tar.gz
 supercronic	a53ae236602c7338aba3fbaff40bda6300eae3b9fedb8261eb06cfe3724430c1	https://github.com/aptible/supercronic/releases/download/v0.2.49/supercronic-linux-amd64
