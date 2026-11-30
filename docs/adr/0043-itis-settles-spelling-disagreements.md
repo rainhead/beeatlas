@@ -1,7 +1,7 @@
 # 0043 — ITIS settles spelling disagreements between name sources
 
 Date: 2026-10-16
-Status: Accepted
+Status: Superseded (2026-11-30) by [0048](0048-inaturalist-settles-spelling-disagreements.md): iNaturalist, not ITIS, now settles a spelling; ITIS decides only when iNaturalist holds both spellings as active species
 Related: [ADR 0030](0030-what-a-species-is-vs-what-to-ask-inat.md) (our synonymy is a curatorial call, separate from iNat's), [ADR 0032](0032-species-universe-includes-expert-identified-observations.md) (expert iNat observations are an arm of the species universe)
 
 ## Context
