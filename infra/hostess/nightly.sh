@@ -48,6 +48,10 @@ main() {
     for tool in git docker sha256sum curl tar; do
         command -v "$tool" > /dev/null || { echo "FATAL: $tool is not on PATH ($PATH)" >&2; exit 78; }
     done
+    # flyctl updates itself unless told not to, and the setting that allows it is in the
+    # host's ~/.fly/config.yml, shared with every flyctl this user runs. Turn it off for
+    # this run's calls, so that the version used is the one pinned below throughout.
+    export FLY_NO_UPDATE_CHECK=1
     if [[ -z "${FLYCTL:-}" ]]; then
         FLYCTL=$(_pinned_flyctl) || { echo "FATAL: could not get the flyctl fly/nightly-downloads.tsv pins" >&2; exit 78; }
     fi
@@ -88,8 +92,9 @@ main() {
 # pins, fetching it with main's fly/fetch.sh if this layout does not have it yet.
 # Never the host's own flyctl, which updates itself: v0.5.26 tunnels SSH through a
 # gateway that refuses the nightly's SSH-only token, and the run that met it stopped
-# before building (beeatlas-88u1). The archive is kept and checked each run, and the
-# binary unpacked from it afresh, so a binary that replaced itself is replaced in turn.
+# before building (beeatlas-88u1). FLY_NO_UPDATE_CHECK (main) keeps it from updating
+# itself; as a second guard, the archive is kept and checked each run, and the binary
+# unpacked from it afresh.
 # Main's pin rather than the Machine's commit's: this runs before that commit is known,
 # and the service has just fetched main.
 _pinned_flyctl() {
