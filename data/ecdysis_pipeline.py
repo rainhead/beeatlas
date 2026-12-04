@@ -583,6 +583,8 @@ def ecdysis_links_source(
     Reads occurrences from ecdysis_data.occurrences in the destination DB,
     skips any occurrenceIDs already in occurrence_links, fetches/parses the
     rest (using an HTML disk cache), and yields {occurrenceID, host_observation_id}.
+    A specimen whose page could not be fetched yields nothing, so the next run tries
+    it again.
 
     Args:
         db_path: Path to beeatlas.duckdb.
@@ -636,9 +638,14 @@ def ecdysis_links_source(
                     response.raise_for_status()
                     html = response.text
                     cache_path.write_text(html, encoding="utf-8")
-                except requests.RequestException:
-                    html = None
-                last_fetch_time = time.monotonic()
+                except requests.RequestException as exc:
+                    # Record nothing: a row with no link would count as done, and no
+                    # later run would read this page again (beeatlas-ep4e).
+                    print(f"[ecdysis_links] {ecdysis_id}: {type(exc).__name__}; "  # noqa: T201
+                          "trying again next run")
+                    continue
+                finally:
+                    last_fetch_time = time.monotonic()
 
             obs_id = _extract_inat_id(html)
 
