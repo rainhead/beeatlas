@@ -156,7 +156,9 @@ Two identities, kept apart on purpose:
 3. Seed `~/beeatlas-nightly` from the Machine's volume while the publish lock is free:
    `raw ecdysis-zip geography-cache burke-cache dlt dbt-target var/beeatlas.duckdb
    var/baseline var/stelis var/export`, as one `tar` through `flyctl ssh console`, under
-   `flock /data/var/publish.lock` as the `app` user. Or restore the DuckDB and the Stelis
+   `flock /data/var/publish.lock` as the `app` user. This is the operator's own flyctl,
+   signed in to Fly as themselves, not the nightly's token or its copy in `bin/`, which
+   the wrapper fetches only when it first runs. Or restore the DuckDB and the Stelis
    state from the pipeline bucket (`db/`, `stelis/`) with `data/s3_backup.py restore`.
    Then write `nightly.env`, including the Fly token (above).
 4. Install the units and turn on lingering, so the timer runs with nobody logged in.
