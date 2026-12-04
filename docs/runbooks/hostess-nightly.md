@@ -89,6 +89,7 @@ Everything lives under `~/beeatlas-nightly`, laid out like the Machine's volume
   other caches, and `checkout-files/` (three CSV files Stelis's gates write into `data/`):
   reached from the checkout inside the image through symlinks the image makes.
 - `fly-home/` — flyctl's config folder inside the container.
+- `bin/` — the flyctl the wrapper itself uses (below), and the archive it came from.
 - `notes/empty.db` — an empty notes store, remade every run. Hostess never holds the
   real one: the run takes the Machine's published `notes/` instead.
 - `log/nightly-<date>.log` — the whole run's output, the image build included.
@@ -117,6 +118,15 @@ Hostess is one of production (ADR 0046's consequences). To replace the token, cr
 new one, put it in `nightly.env`, and revoke the old one by its name, `hostess nightly
 (beeatlas-uibw.4)` (`flyctl tokens list`, `flyctl tokens revoke`).
 
+The wrapper reads the commit before there is an image, so it runs flyctl on Hostess,
+but never the host's own copy: it fetches the version `fly/nightly-downloads.tsv` pins
+on main, the same one the image has, into `bin/`. The copy in `~/.fly/bin` updates
+itself, and on 2026-12-03 it moved to v0.5.26, which opens SSH through a gateway that
+refuses this token (`token not authorized for wireguard access`), so the next run
+stopped before building (`beeatlas-88u1`). Before moving the pin past v0.5.2x, check that
+the new version still opens SSH with this token, or the container's calls fail the same
+way. Setting `FLYCTL` for a run uses that binary instead.
+
 `flyctl ssh console -C` runs its command without a shell. Send anything longer than one
 command as a script on standard input, `-C 'sh -s' < script.sh`; see
 [lessons-learned](../lessons-learned.md) for what a quoted script did instead.
@@ -140,13 +150,15 @@ Two identities, kept apart on purpose:
 ## Setting up a host
 
 1. Clone `beeatlas` into `~/beeatlas-nightly/beeatlas`.
-2. Tools: git, Docker (the user in the `docker` group), and flyctl at `~/.fly/bin/flyctl`,
-   which reads the Machine's commit before there is an image. Everything else the run
-   uses is in the image. The user must be uid and gid 1000.
+2. Tools: git, Docker (the user in the `docker` group), curl and tar. The wrapper fetches
+   the flyctl it needs (Reaching the Machine, above), and everything else the run uses is
+   in the image. The user must be uid and gid 1000.
 3. Seed `~/beeatlas-nightly` from the Machine's volume while the publish lock is free:
    `raw ecdysis-zip geography-cache burke-cache dlt dbt-target var/beeatlas.duckdb
    var/baseline var/stelis var/export`, as one `tar` through `flyctl ssh console`, under
-   `flock /data/var/publish.lock` as the `app` user. Or restore the DuckDB and the Stelis
+   `flock /data/var/publish.lock` as the `app` user. This is the operator's own flyctl,
+   signed in to Fly as themselves, not the nightly's token or its copy in `bin/`, which
+   the wrapper fetches only when it first runs. Or restore the DuckDB and the Stelis
    state from the pipeline bucket (`db/`, `stelis/`) with `data/s3_backup.py restore`.
    Then write `nightly.env`, including the Fly token (above).
 4. Install the units and turn on lingering, so the timer runs with nobody logged in.
