@@ -104,7 +104,8 @@ change that breaks the nightly's image fails on the pull request rather than at 
 
 ## Consequences
 
-- Hostess needs git, docker and flyctl (to read the Machine's commit), and nothing else of the
+- Hostess needs git, docker and flyctl (to read the Machine's commit; since `beeatlas-88u1` the
+  wrapper fetches the pinned flyctl itself, so curl and tar instead), and nothing else of the
   pipeline's. The Stelis checkout under `~/beeatlas-nightly` and the host's Racket, uv, nvm and DuckDB
   extensions are no longer the nightly's.
 - A toolchain move, such as DuckDB 2.0, is one commit: the pins in `fly/Dockerfile` and the lockfiles

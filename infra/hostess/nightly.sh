@@ -10,8 +10,8 @@
 # and the only call is on the last line, so that bash has read all of it before
 # anything changes underneath.
 #
-# Hostess needs git, docker and flyctl, nothing else: the pipeline's tools are the
-# image's. The checkout at ~/beeatlas-nightly/beeatlas is only where commits are
+# Hostess needs git, docker, curl and tar, nothing else: the pipeline's tools are the
+# image's, and the flyctl this file uses is the one the image pins (_pinned_flyctl). The checkout at ~/beeatlas-nightly/beeatlas is only where commits are
 # fetched; the image is built from `git archive` of one, never from its working tree.
 
 set -euo pipefail
@@ -33,7 +33,6 @@ IMAGE_UID=1000
 main() {
     BASE_DIR="${BASE_DIR:-$HOME/beeatlas-nightly}"
     FLY_APP="${FLY_APP:-beeatlas}"
-    FLYCTL="${FLYCTL:-$HOME/.fly/bin/flyctl}"
     NIGHTLY_ENV_FILE="${NIGHTLY_ENV_FILE:-$HOME/.config/beeatlas/nightly.env}"
     # One container per layout, so that a trial against a copy of the layout and the
     # 03:00 run never collide by name.
@@ -46,9 +45,12 @@ main() {
     # systemd starts this with a bare PATH.
     export PATH="/usr/local/bin:/usr/bin:/bin"
     local tool
-    for tool in git docker sha256sum; do
+    for tool in git docker sha256sum curl tar; do
         command -v "$tool" > /dev/null || { echo "FATAL: $tool is not on PATH ($PATH)" >&2; exit 78; }
     done
+    if [[ -z "${FLYCTL:-}" ]]; then
+        FLYCTL=$(_pinned_flyctl) || { echo "FATAL: could not get the flyctl fly/nightly-downloads.tsv pins" >&2; exit 78; }
+    fi
     [[ -x "$FLYCTL" ]] || { echo "FATAL: no flyctl at $FLYCTL" >&2; exit 78; }
     if [[ "$(id -u)" != "$IMAGE_UID" || "$(id -g)" != "$IMAGE_UID" ]]; then
         echo "FATAL: this user is $(id -u):$(id -g), the image's app user is $IMAGE_UID:$IMAGE_UID;" \
@@ -80,6 +82,39 @@ main() {
         _prune
         exit "$rc"
     done
+}
+
+# _pinned_flyctl: print the path of the flyctl that main's fly/nightly-downloads.tsv
+# pins, fetching it with main's fly/fetch.sh if this layout does not have it yet.
+# Never the host's own flyctl, which updates itself: v0.5.26 tunnels SSH through a
+# gateway that refuses the nightly's SSH-only token, and the run that met it stopped
+# before building (beeatlas-88u1). The archive is kept and checked each run, and the
+# binary unpacked from it afresh, so a binary that replaced itself is replaced in turn.
+# Main's pin rather than the Machine's commit's: this runs before that commit is known,
+# and the service has just fetched main.
+_pinned_flyctl() {
+    local checkout="$BASE_DIR/beeatlas" dir="$BASE_DIR/bin" ref=origin/main tmp sha
+    # Called as $(…), where set -e is off: every step that can fail says so itself.
+    mkdir -p "$dir" || return 1
+    tmp=$(mktemp -d "$dir/.fetch-XXXXXX") || return 1
+    trap 'rm -rf "$tmp"' RETURN
+    git -C "$checkout" show "$ref:fly/fetch.sh" > "$tmp/fetch.sh" || return 1
+    git -C "$checkout" show "$ref:fly/nightly-downloads.tsv" > "$tmp/downloads.tsv" || return 1
+    sha=$(grep -v '^#' "$tmp/downloads.tsv" | awk '$1 == "flyctl" { print $2 }')
+    [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || {
+        echo "FATAL: no flyctl pin in $ref:fly/nightly-downloads.tsv" >&2
+        return 1
+    }
+    local archive="$dir/flyctl-$sha.tgz"
+    if ! echo "$sha  $archive" | sha256sum -c - > /dev/null 2>&1; then
+        bash "$tmp/fetch.sh" flyctl "$tmp/flyctl.tgz" >&2 || return 1
+        mv "$tmp/flyctl.tgz" "$archive" || return 1
+        # Older pins' archives are no longer wanted.
+        find "$dir" -maxdepth 1 -name 'flyctl-*.tgz' ! -name "flyctl-$sha.tgz" -delete
+    fi
+    tar -xzf "$archive" -C "$tmp" flyctl || return 1
+    mv "$tmp/flyctl" "$dir/flyctl" || return 1
+    echo "$dir/flyctl"
 }
 
 # The commit the Machine runs is its image's GITHUB_SHA. The manifest's build_id is
