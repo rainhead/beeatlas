@@ -10,11 +10,15 @@ Durable knowledge lives in a few places — keep them current; it is the product
 - **[docs/adr/](docs/adr/)** — numbered decision records with rationale and rejected alternatives. **When a decision is made, add an ADR before moving on.** Mark superseded records; don't delete them.
 - **[docs/lessons-learned.md](docs/lessons-learned.md)** — reusable engineering lessons. **[docs/concerns.md](docs/concerns.md)** — live tech debt & scaling ceiling.
 
-Work tracking: **beads (`bd`)** — issues live in the Dolt DB, not in git's branches. Use `bd` for all task tracking (not TodoWrite or markdown TODO lists). Decisions and their *why* go in `docs/adr/`; bd issues track work in flight and *reference* ADRs. **Push beads regularly, without asking** (2026-10-25): `bd sync` pulls, checks for conflicts and pushes the Dolt data to `refs/dolt/data` on this repo's GitHub remote, and never touches `main`, so run it after filing or closing issues and before ending a session. The SessionStart hook runs it too. Beads that are not pushed exist only on one machine. This is the one exception to pushing only when asked; `git push` of code still needs asking.
+Work tracking: **beads (`bd`)** — issues live in the Dolt DB, not in git's branches. Use `bd` for all task tracking (not TodoWrite or markdown TODO lists). Decisions and their *why* go in `docs/adr/`; bd issues track work in flight and *reference* ADRs. **Push beads regularly, without asking** (2026-10-25): `bd sync` pulls, checks for conflicts and pushes the Dolt data to `refs/dolt/data` on this repo's GitHub remote, and never touches `main`, so run it after filing or closing issues and before ending a session. The SessionStart hook runs it too. Beads that are not pushed exist only on one machine.
 
 ## Domain Vocabulary
 
 Moved to **[CONTEXT.md](CONTEXT.md)**; the deep occurrence model (five `int_combined` arms, `tier`/`record_type` facets, `is_provisional`, `occ_id` vocabulary) is in **[docs/domain-model.md](docs/domain-model.md)**.
+
+## Pushing, pull requests and deploys
+
+**Push, open and merge pull requests, and deploy without asking** (Peter, 2026-12-04). Peter is the only user, and the project is a place to learn and try things out, so these are low-risk here. Each change still gets the review `~/.claude/CLAUDE.md` gives it before it is pushed, and a merge still waits for green checks. Merging to `main` deploys (below), so say when one has.
 
 ## Agent skills
 
