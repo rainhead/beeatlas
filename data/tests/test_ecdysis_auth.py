@@ -162,6 +162,26 @@ def test_session_reuse_for_download(_isolate_cache):
     assert second_url == DOWNLOAD_URL
 
 
+@pytest.mark.parametrize("content_type, body", [
+    # A 200 that is a web page, such as Symbiota's sign-in page when the session did
+    # not take: raise_for_status passes it, so only these checks stop it being cached.
+    ("text/html; charset=UTF-8", b"<html>Please sign in</html>"),
+    ("application/json", b'{"error":"busy"}'),
+    # Labelled as a ZIP but not one.
+    ("application/zip", b"not a zip at all"),
+])
+def test_a_200_that_is_not_a_zip_raises(content_type, body):
+    resp = _zip_response()
+    resp.headers = {"Content-Type": content_type}
+    resp.content = body
+    with pytest.raises(RuntimeError, match="not a ZIP"):
+        ecdysis_pipeline._assert_zip_response(resp)
+
+
+def test_a_200_zip_passes():
+    ecdysis_pipeline._assert_zip_response(_zip_response())
+
+
 def test_json_error_raises_when_no_cache(_isolate_cache):
     """A 401/JSON download body (not a real ZIP) raises when no cache exists."""
     session = _session_with([_login_response(), _json_401_response()])
