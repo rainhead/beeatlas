@@ -1,5 +1,13 @@
 {
-  "checked_at": "2026-12-01T04:03:27.906Z",
+  "checked_at": "2026-12-08T03:14:28.261Z",
   "total": 1136,
-  "failures": []
+  "failures": [
+    {
+      "scientificName": "Andrena rufosignata",
+      "photo_id": 687613398,
+      "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/687613398/large.jpg",
+      "status": 404,
+      "reason": "HTTP 404"
+    }
+  ]
 }
