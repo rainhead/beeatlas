@@ -100,8 +100,11 @@ RUN apt-get update \
 # layer re-owns a tree after the fact: a `chown -R` over two node_modules trees and
 # uv's caches copies every file into a new layer and doubles the image. The root-
 # owned pieces are the binaries under /usr/local and the Stelis trees, which are
-# only read.
+# only read. app's home is opened to 0755, as bookworm's useradd left it: trixie's
+# makes it 0700, and the offline gate runs as the CI runner's uid, which must reach
+# the DuckDB extensions under /home/app/.duckdb.
 RUN useradd --create-home --uid 1000 app \
+ && chmod 0755 /home/app \
  && mkdir -p /app/data /opt/uv \
  && chown -R app:app /app /opt/uv
 
