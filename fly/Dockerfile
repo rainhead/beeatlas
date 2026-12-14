@@ -62,11 +62,11 @@
 
 # The two base images, pinned by digest the way the workflow actions are pinned by
 # commit, so a rebuild from the same source is the same toolchain: a tag can move
-# under it, a digest cannot. Both are what the tags named on 2026-10-22; to move
+# under it, a digest cannot. Both are what the tags named on 2026-12-13; to move
 # one, `docker buildx imagetools inspect <tag>` and replace the digest and the date.
 # node is .nvmrc's; Stelis hashes .nvmrc as code and observes the resolved version.
-ARG NODE_IMAGE=node:26.12-bookworm-slim@sha256:28147155d47dc31abe0a46e0d12b59b2fb3d0a2dcc5dc65fce76a074180b16fe
-ARG DEBIAN_IMAGE=debian:bookworm-slim@sha256:7ff6ba31527b9e336162fa061746c366c4b2032f4d2cff2078bea43f78efe3f8
+ARG NODE_IMAGE=node:26.12-trixie-slim@sha256:94816674c62774da0d099a947bf4613b9e1972a2733abd0d0cd80e795f8411d0
+ARG DEBIAN_IMAGE=debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 # --- the pieces other images supply ----------------------------------------------
 # Stelis: Racket at /opt/racket, the engine compiled at /opt/stelis. The default is a
@@ -81,8 +81,9 @@ RUN npm install -g pnpm@11.22.0
 
 # --- the base: what the Machine and the nightly share ------------------------------
 FROM ${DEBIAN_IMAGE} AS base
-# libssl3: the Stelis engine's sha package opens libcrypto through Racket's FFI
-# (Stelis ADR 0017). libatomic1: node 26 links against it. rsync and flock
+# libssl3t64: the Stelis engine's sha package opens libcrypto through Racket's FFI
+# (Stelis ADR 0017). On trixie libssl3 is only a virtual package, which apt-get
+# install refuses; libssl3t64 is the real one and carries the same libcrypto.so.3. libatomic1: node 26 links against it. rsync and flock
 # (util-linux): merge-swap.sh and the publish lock. curl and the CA store: the
 # build's own downloads, and fly/start.sh's watchdog. media-types: the
 # /etc/mime.types Caddy (Go) reads to type a response by its extension, the same
@@ -91,7 +92,7 @@ FROM ${DEBIAN_IMAGE} AS base
 # lock, and ps for whoever is on the Machine.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl libatomic1 libssl3 media-types procps rsync util-linux \
+      ca-certificates curl libatomic1 libssl3t64 media-types procps rsync util-linux \
  && rm -rf /var/lib/apt/lists/*
 
 # Everything runs as `app`, and everything app writes beside what it reads (pnpm,
