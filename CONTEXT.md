@@ -59,7 +59,7 @@ Priority order, prefix literals, the positional-coupling rule, and the same-occu
 ## Species Traits
 
 - **Trait assertion** — a source's statement that a trait holds for a taxon, at the rank the source made it (family down to species, or a group the source defines), and for everything below it. It names its source, and may carry a region, a sex or caste, the primary reference the source compiled it from, and the source's own wording. One file per source in `content/trait-assertions/`; Stelis's taxon reasoning passes assertions down the rank tree to species. Distinct from an *identification*, which a person asserts about one record. See [ADR 0049](docs/adr/0049-a-species-trait-is-a-set-of-sourced-assertions.md).
-- **Effective assertions** — for one species and trait, the reaching assertions at the most specific rank. They decide filters and trait chips; every other reaching assertion is still shown on the page. Disagreeing sources are both shown, never resolved by us; a source that is wrong is overruled by a correction.
+- **Effective assertions** — for one species, the reaching assertions at the most specific rank, decided separately for each property of a trait (a nest's site, its material) and each sex or caste. They decide filters and trait chips; every other reaching assertion is still shown on the page. Disagreeing sources are both shown, never resolved by us; a source that is wrong is overruled by a correction.
 
 ## Individuals (deferred)
 
