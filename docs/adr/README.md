@@ -52,4 +52,4 @@ Decisions with rationale and rejected alternatives. Add a new numbered record wh
 | [0046](0046-the-nightly-runs-on-hostess-and-the-machine-keeps-the-interactive-parts.md) | The nightly runs on Hostess, and the Machine keeps only the interactive parts | Accepted (amended by [0047](0047-the-nightly-runs-in-a-container-on-hostess.md): in a container, not from host checkouts) |
 | [0047](0047-the-nightly-runs-in-a-container-on-hostess.md) | The nightly runs in a container on Hostess, built from the Machine's Dockerfile | Accepted |
 | [0048](0048-inaturalist-settles-spelling-disagreements.md) | iNaturalist settles spelling disagreements between name sources | Accepted |
-| [0049](0049-a-species-trait-is-a-set-of-sourced-assertions.md) | A species trait is a set of sourced assertions, read by Stelis's taxon reasoning | Proposed |
+| [0049](0049-a-species-trait-is-a-set-of-sourced-assertions.md) | A species trait is a set of sourced assertions, read by Stelis's taxon reasoning | Accepted |

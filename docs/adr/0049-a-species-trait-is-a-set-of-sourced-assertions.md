@@ -1,7 +1,7 @@
 # 0049 — A species trait is a set of sourced assertions, read by Stelis's taxon reasoning
 
 Date: 2026-12-19
-Status: Proposed
+Status: Accepted
 Work: `beeatlas-f2wd`. The engine half is Stelis [ADR 0021](https://github.com/rainhead/stelis/blob/main/docs/adr/0021-taxon-assertions-carry-their-source.md).
 
 ## Context
