@@ -56,6 +56,11 @@ Priority order, prefix literals, the positional-coupling rule, and the same-occu
 - **Wilderness** (no-collect overlay) — a *distinct* Regions overlay, NOT a Place: designated federal wilderness where collecting is prohibited (the semantic inverse of a permitted Place). Sourced from PAD-US, WA-scoped, Olympic Wilderness carved out (BeeAtlas has a collecting relationship with Olympic NP). Display-only red warning layer — no `FilterState` dimension, no place membership. See [ADR 0012](docs/adr/0012-wilderness-no-collect-overlay.md).
 - **Many-to-many membership** — an occurrence belongs to *every* place it falls within, via the `occurrence_places` bridge on `occ_id`. One-place-per-occurrence was an implementation artifact, not domain truth (see [ADR 0006](docs/adr/0006-many-to-many-place-model.md)).
 
+## Species Traits
+
+- **Trait assertion** — a source's statement that a trait holds for a taxon, at the rank the source made it (family down to species, or a group the source defines), and for everything below it. It names its source, and may carry a region, a sex or caste, the primary reference the source compiled it from, and the source's own wording. One file per source in `content/trait-assertions/`; Stelis's taxon reasoning passes assertions down the rank tree to species. Distinct from an *identification*, which a person asserts about one record. See [ADR 0049](docs/adr/0049-a-species-trait-is-a-set-of-sourced-assertions.md).
+- **Effective assertions** — for one species and trait, the reaching assertions at the most specific rank. They decide filters and trait chips; every other reaching assertion is still shown on the page. Disagreeing sources are both shown, never resolved by us; a source that is wrong is overruled by a correction.
+
 ## Individuals (deferred)
 
 - **Same physical bee, two `occ_id`s** — a matched Ecdysis specimen (`ecdysis:N`) and its expert iNat observation (`inat_obs:M`) are two IDs for arguably one bee. No collision, so not a bug; a known open question deferred to a future phase.
