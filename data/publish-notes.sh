@@ -72,6 +72,7 @@ DB_PATH="${DB_PATH:-$VAR_DIR/beeatlas.duckdb}"
 EXPORT_DIR="${EXPORT_DIR:-$VAR_DIR/export}"
 NOTES_DB_PATH="${NOTES_DB_PATH:-$HOME/beeatlas-store/notes.db}"
 STELIS_DIR="${STELIS_DIR:-$HOME/dev/stelis}"
+STELIS_PROJECT="$REPO_ROOT/stelis/beeatlas.rkt"  # the graph, by module path (Stelis ADR 0020)
 
 # One epoch for the run: stelis build determinism ONLY. A note publish renders notes
 # into static pages and does not touch the runtime artifacts the freshness label
@@ -129,7 +130,7 @@ _invalidate_receipt_on_failure() {
         local _outcome="not-published"
         [[ -n "${_note_published:-}" ]] && _outcome="published"
         ( cd "$STELIS_DIR" && env BEEATLAS_DIR="$REPO_ROOT" racket src/main.rkt \
-            --mark-publish "$_sb_num" "$_sb_epoch" "$_outcome" "${_stage:-unknown}" "${PUBLISH_PATH:-note}" ) || true
+            --project "$STELIS_PROJECT" --mark-publish "$_sb_num" "$_sb_epoch" "$_outcome" "${_stage:-unknown}" "${PUBLISH_PATH:-note}" ) || true
     fi
     # The Machine's state dir holds the note saves' builds and the finishing step's,
     # not the nightly's, which runs on Hostess and sends /build-log.html itself

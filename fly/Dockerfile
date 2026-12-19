@@ -241,7 +241,8 @@ RUN cd data && pnpm install --frozen-lockfile
 # which CI's build of this target, from a directory, leaves out. Nothing the run
 # reads is among them.
 COPY --chown=app:app . /app/
-RUN cd /opt/stelis && BEEATLAS_DIR=/app SOURCE_DATE_EPOCH=1700000000 racket src/main.rkt --project beeatlas --help > /dev/null
+RUN raco make /app/stelis/beeatlas.rkt \
+ && cd /opt/stelis && BEEATLAS_DIR=/app SOURCE_DATE_EPOCH=1700000000 racket src/main.rkt --project /app/stelis/beeatlas.rkt --help > /dev/null
 
 # What the pipeline writes inside the checkout, as symlinks into /data: the same
 # table infra/hostess/nightly.sh used to make in the host checkout, plus what that
@@ -300,7 +301,8 @@ FROM base AS machine
 # database and every path the volume owns), and the proof that Stelis loads the
 # beeatlas graph over it, which a note save builds a part of.
 COPY --chown=app:app . /app/
-RUN cd /opt/stelis && BEEATLAS_DIR=/app SOURCE_DATE_EPOCH=1700000000 racket src/main.rkt --project beeatlas --help > /dev/null
+RUN raco make /app/stelis/beeatlas.rkt \
+ && cd /opt/stelis && BEEATLAS_DIR=/app SOURCE_DATE_EPOCH=1700000000 racket src/main.rkt --project /app/stelis/beeatlas.rkt --help > /dev/null
 
 # The web server's policy (beeatlas-zsi8). The species redirects arrive as a snippet
 # fly/caddy-redirects.sh writes under /data/caddy, which the config imports by glob,

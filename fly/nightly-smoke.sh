@@ -19,7 +19,7 @@ for d in raw ecdysis-zip geography-cache burke-cache cache site dbt-target dbt-l
 echo "--- stelis preflight"
 bash /opt/stelis/scripts/preflight.sh
 echo "--- the beeatlas graph loads"
-(cd /opt/stelis && BEEATLAS_DIR=/app SOURCE_DATE_EPOCH=1700000000 racket src/main.rkt --project beeatlas --help > /dev/null)
+(cd /opt/stelis && BEEATLAS_DIR=/app SOURCE_DATE_EPOCH=1700000000 racket src/main.rkt --project /app/stelis/beeatlas.rkt --help > /dev/null)
 echo "--- python: dlt, dbt, the duckdb extensions"
 (cd data && uv run --frozen --no-sync python -c "
 import dlt, duckdb, pyarrow, pyogrio, rasterio

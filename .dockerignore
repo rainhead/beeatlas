@@ -25,3 +25,6 @@ __pycache__
 **/.pytest_cache
 infra
 .github
+
+# Racket bytecode: an image compiles the graph itself (fly/Dockerfile)
+**/compiled/
