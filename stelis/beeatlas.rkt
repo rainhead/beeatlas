@@ -79,7 +79,9 @@
 (define-runtime-path this-module-dir ".")
 (define BEEATLAS
   (or (getenv "BEEATLAS_DIR")
-      (path->string (simplify-path (build-path this-module-dir 'up)))))
+      ;; A directory path ends in a slash, which would reach every recipe as
+      ;; "…/beeatlas//data" and differ from the BEEATLAS_DIR spelling, so drop it.
+      (regexp-replace #rx"/$" (path->string (simplify-path (build-path this-module-dir 'up))) "")))
 (define DATA (string-append BEEATLAS "/data"))
 
 ;; Every env file Vite loads in PRODUCTION mode, most specific last — the order

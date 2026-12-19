@@ -81,7 +81,9 @@ things that nothing installs for you:
   requires the engine as `stelis/model` and the rest, so the collection must name the same
   checkout `STELIS_DIR` does: `bash ~/dev/stelis/scripts/link-collection.sh` (add
   `--scope user` for a distro Racket). `scripts/fetch-data.sh` refuses to run when the two
-  differ. `scripts/preflight.sh` in the Stelis checkout prints the `raco pkg install` line
+  differ. Where the standing link belongs to another checkout (on Hostess it is the old
+  nightly checkout's), run one build against yours with
+  `~/dev/stelis/scripts/with-this-engine.sh pnpm run fetch-data`. `scripts/preflight.sh` in the Stelis checkout prints the `raco pkg install` line
   for any package that is missing.
 - **The Ecdysis sign-in**, either in the gitignored `.dlt/secrets.toml` under
   `[sources.ecdysis]` or as the environment variables `SOURCES__ECDYSIS__USERNAME` and
