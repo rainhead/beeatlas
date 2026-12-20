@@ -365,10 +365,14 @@ def main() -> int:
         print(f"extract_checklist: {e}", file=sys.stderr)  # noqa: T201
         return 1
     write_tsv(result, TSV_PATH)
-    pairs = sum(1 for _, c, _ in result.rows if c)
+    # Rows of an entry naming two species are kept in the file but are not
+    # pairs of a checklist species, so they are counted apart.
+    pairs = sum(1 for s, c, _ in result.rows if c and "/" not in s)
+    two_species = sum(1 for s, c, _ in result.rows if c and "/" in s)
     species = {s for s, _, _ in result.rows if "/" not in s}
     print(  # noqa: T201
-        f"wrote {TSV_PATH.name}: {len(species)} species, {pairs} (species, county) pairs"
+        f"wrote {TSV_PATH.name}: {len(species)} species, {pairs} (species, county) pairs, "
+        f"and {two_species} county rows of entries naming two species"
     )
     return 0
 
