@@ -26,4 +26,30 @@
    ;; stocked cell, or taking over a colony) differs, so it is in each
    ;; lineage's note in beeatlas.rktd, not here.
    (cleptoparasitic
-     "A cleptoparasite — a \"cuckoo bee\" — builds no nest and gathers no pollen of its own: her young are raised on food that another bee gathered for its own offspring. Cuckoos are usually sparsely haired and wasp-like, having no need of a pollen-carrying brush.")))
+     "A cleptoparasite — a \"cuckoo bee\" — builds no nest and gathers no pollen of its own: her young are raised on food that another bee gathered for its own offspring. Cuckoos are usually sparsely haired and wasp-like, having no need of a pollen-carrying brush."))
+
+ ;; Where a bee nests, what she builds with, and which part of the nest the
+ ;; material makes. An assertion names any of the three it knows. The first
+ ;; values come from Cane, Griswold and Parker 2007's key to their Table 1.
+ (trait nest structured
+   (site
+     (soil "A nest below the ground, whether she digs the burrow or reuses one.")
+     (surface "Cells fixed to a hard surface, typically a stone.")
+     (wood "A hole in wood: a beetle burrow or other cavity in dead wood, or a hole drilled in a wooden nest block.")
+     (stem "The hollow or pithy stem of a plant, or a trap nest made of one.")
+     (bark "Beneath or within the bark of a tree or stump.")
+     (gall "An insect gall on a plant, such as an oak-apple gall.")
+     (other-nests "An abandoned nest of another bee or wasp, in the ground or above it, such as the mud nests of Sceliphron wasps."))
+   (material
+     (leaf-pulp "Leaves she chews into a pulp or mastic.")
+     (mud "Mud.")
+     (sand "Sand grains, set into the material she builds with.")
+     (plant-fiber "Plant fibres.")
+     (resin "Plant resin.")
+     (wood-chips "Chips of wood or pith, often from the walls of the cavity she nests in."))
+   (part
+     (partition "The wall between one brood cell and the next.")
+     (plug "The plug that closes the nest after its last cell.")))
+
+ (qualifier
+   (uncertain "The source marks this as doubtful.")))
