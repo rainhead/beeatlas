@@ -173,10 +173,19 @@
                     (lambda (v) (cons (held->jsexpr h) v))
                     '())))
   (define gj (glossary->jsexpr g))
-  (hasheq 'glossary (for*/hasheq ([(_t td) (in-hash (hash-ref gj 'traits))]
-                                  #:when (equal? "scalar" (hash-ref td 'kind))
-                                  [(v d) (in-hash (hash-ref td 'values))])
-                      (values v d))
+  ;; The old flat glossary is keyed by value alone, so two scalar traits that
+  ;; define one word differently cannot both be in it. Refuse rather than let
+  ;; hash order pick one; the page moves to glossary_by_trait before that matters.
+  (define flat
+    (for*/fold ([h (hasheq)]) ([(t td) (in-hash (hash-ref gj 'traits))]
+                               #:when (equal? "scalar" (hash-ref td 'kind))
+                               [(v d) (in-hash (hash-ref td 'values))])
+      (when (and (hash-has-key? h v) (not (equal? (hash-ref h v) d)))
+        (error 'taxon-reasoning
+               "glossary: two scalar traits define the value ~a differently, which the flat `glossary' key cannot hold"
+               v))
+      (hash-set h v d)))
+  (hasheq 'glossary flat
           'species (for/hasheq ([(k v) (in-hash by-species)])
                      (values (string->symbol k) (reverse v)))
           'glossary_by_trait gj

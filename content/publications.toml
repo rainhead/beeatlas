@@ -12,6 +12,10 @@
 #   terms     what we may take from it and how we credit it
 #
 # The atlas's own assertions use the key `beeatlas`.
+#
+# A deploy renders against the last nightly's artifact, so a key it cites must
+# stay here until a nightly has run without it. To rename a key, add the new one,
+# change the fact files, and remove the old one after the next nightly.
 
 [beeatlas]
 citation = "Washington Bee Atlas. Curated trait assertions."
