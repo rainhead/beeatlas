@@ -36,6 +36,9 @@
          stelis/taxon-assertions
          stelis/taxon-edges
          stelis/taxon-risk
+         (only-in stelis/exec check-context)
+         (only-in stelis/cache make-build-env)
+         racket/file
          "taxon-derive.rkt")
 
 ;; All three inputs come from the graph's own resolver, not a second copy of the
@@ -266,3 +269,31 @@ would show as gaps swallowing the set")
              (length risk-base) (length risk-derived)
              (for/sum ([n (in-list (append risk-base risk-derived))])
                (if (necessity-flagged? n) 1 0))))])
+
+;; --- the node itself, end to end ------------------------------------------------
+;; The checks above call the node's parts. This runs the whole `derivation' body
+;; on the same inputs, so a fault in the code that joins the parts (its summary
+;; note, the writes) fails here and not first in a nightly, as one did on
+;; 2026-12-20: the note passed a count where `summary' takes the list.
+(when (and (usable?) (null? missing))
+  (define out-dir (make-temporary-directory))
+  (dynamic-wind
+   void
+   (lambda ()
+     (define paths
+       (hash 'species.parquet species-parquet
+             'species_traits.parquet traits-parquet
+             'trait-assertions facts
+             'species_reasoning.json (build-path out-dir "species_reasoning.json")
+             'species_dependencies.json (build-path out-dir "species_dependencies.json")))
+     (define env (make-build-env (lambda (a _export-dir) (hash-ref paths a #f)) #f #f))
+     (define run (make-taxon-reasoning 'species.parquet 'species_traits.parquet
+                                       'trait-assertions 'species_reasoning.json
+                                       'species_dependencies.json))
+     (define-values (ok? note) (run (check-context #f #f env #f)))
+     (check-true ok? (format "the taxon-reasoning node succeeds on the built marts: ~a" note))
+     (check-true (file-exists? (build-path out-dir "species_reasoning.json"))
+                 "the node writes species_reasoning.json")
+     (check-true (file-exists? (build-path out-dir "species_dependencies.json"))
+                 "the node writes species_dependencies.json"))
+   (lambda () (delete-directory/files out-dir #:must-exist? #f))))
