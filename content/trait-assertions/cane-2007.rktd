@@ -21,9 +21,7 @@
 ;;     "Details of nesting" column.
 ;;   - Where the printed epithet differs from the atlas's, `atlas-name` gives the
 ;;     atlas's spelling (cahuila, kincadii, penstemonis).
-;;
-;; Generated from a hand transcription; regenerate rather than editing many rows
-;; by hand.
+
 
 (trait-assertions
  (source cane-2007)
