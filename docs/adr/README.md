@@ -53,3 +53,4 @@ Decisions with rationale and rejected alternatives. Add a new numbered record wh
 | [0047](0047-the-nightly-runs-in-a-container-on-hostess.md) | The nightly runs in a container on Hostess, built from the Machine's Dockerfile | Accepted |
 | [0048](0048-inaturalist-settles-spelling-disagreements.md) | iNaturalist settles spelling disagreements between name sources | Accepted |
 | [0049](0049-a-species-trait-is-a-set-of-sourced-assertions.md) | A species trait is a set of sourced assertions, read by Stelis's taxon reasoning | Accepted |
+| [0050](0050-the-washington-checklist-is-generated-from-the-papers-text.md) | The Washington checklist is generated from the paper's text | Accepted |

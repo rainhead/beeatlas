@@ -31,3 +31,8 @@ terms = "Facts transcribed from Table 1 with a citation to the source; the table
 citation = "Satyshur, C. D., and M. C. Orr. 2020. Record of Anthophora (Clisodon) terminalis in a wooden trap-nesting block and comparison to available nesting information (Hymenoptera: Apidae). Journal of Melittology 99: 1–6."
 doi = "10.17161/jom.vi99.13315"
 terms = "Open access under CC BY-NC-ND 4.0. Facts transcribed with a citation to the source; its table and text are not reproduced beyond short quotations."
+
+[bartholomew-2024]
+citation = "Bartholomew, C. S., E. A. Murray, S. Bossert, J. Gardner and C. Looney. 2024. An annotated checklist of the bees of Washington state. Journal of Hymenoptera Research 97: 1007–1121."
+doi = "10.3897/jhr.97.129013"
+terms = "Open access under CC BY 4.0. Facts transcribed with a citation to the source; the checklist's text is kept in data/checklists/ under the same licence."
