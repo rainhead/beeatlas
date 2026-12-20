@@ -76,8 +76,15 @@ things that nothing installs for you:
   `/opt/beeatlas-store/notes.db` and `notes-harvest` fails. An empty one will do: make it
   with the `alembic ... upgrade head` command in [`api/README.md`](../api/README.md) and
   export `NOTES_DB_PATH`.
-- **Stelis's Racket packages.** `scripts/preflight.sh` in the Stelis checkout prints the
-  `raco pkg install` line for any that are missing.
+- **Stelis's Racket packages, and the engine linked as the `stelis` collection.** The
+  graph Stelis builds is this repo's [`stelis/beeatlas.rkt`](../stelis/beeatlas.rkt), which
+  requires the engine as `stelis/model` and the rest, so the collection must name the same
+  checkout `STELIS_DIR` does: `bash ~/dev/stelis/scripts/link-collection.sh` (add
+  `--scope user` for a distro Racket). `scripts/fetch-data.sh` refuses to run when the two
+  differ. Where the standing link belongs to another checkout (on Hostess it is the old
+  nightly checkout's), run one build against yours with
+  `~/dev/stelis/scripts/with-this-engine.sh pnpm run fetch-data`. `scripts/preflight.sh` in the Stelis checkout prints the `raco pkg install` line
+  for any package that is missing.
 - **The Ecdysis sign-in**, either in the gitignored `.dlt/secrets.toml` under
   `[sources.ecdysis]` or as the environment variables `SOURCES__ECDYSIS__USERNAME` and
   `SOURCES__ECDYSIS__PASSWORD`, which dlt reads the same way. The nightly on Hostess

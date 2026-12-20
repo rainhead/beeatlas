@@ -88,9 +88,11 @@ pnpm run build
 # for. Never add build:app here (emptyOutDir).
 BEEATLAS_RENDER_KEYS='agapostemon virescens' pnpm run build:content
 
-# Data pipeline (Stelis — github.com/rainhead/stelis)
+# Data pipeline: the engine is Stelis (github.com/rainhead/stelis); the graph it
+# builds is this repo's stelis/beeatlas.rkt, loaded by module path (Stelis ADR 0020).
 ( cd ~/dev/stelis && BEEATLAS_DIR=~/dev/beeatlas \
-    racket src/main.rkt --build --all --export-dir /tmp/beeatlas-export )
+    racket src/main.rkt --project ~/dev/beeatlas/stelis/beeatlas.rkt \
+    --build --all --export-dir /tmp/beeatlas-export )
 ```
 
 ## Known State
@@ -111,7 +113,10 @@ linked ADR — read it before changing anything an entry calls load-bearing.
   `base` changes the Machine's image too.
   **Stelis** is the data engine (ADR 0007 Amendment) — a content-addressed graph over
   `data/`, env-driven by `DB_PATH`/`EXPORT_DIR`/`NOTES_DB_PATH`, invoked via
-  `pnpm run fetch-data`. It knows nothing about S3, git, or the site render. It replaced
+  `pnpm run fetch-data`. The graph itself, `stelis/beeatlas.rkt`, and its tests live in
+  this repo (Stelis ADR 0020); the engine is pinned by `fly/stelis-commit`, and the graph
+  requires it as the `stelis` collection. CI runs the graph's tests in the pinned Stelis
+  image; the nightly's gate runs them again against the last finished build. It knows nothing about S3, git, or the site render. It replaced
   `run.py`, recoverable from git history if ever needed.
 - **dbt contract** on `marts/occurrences` is enforced at every `data/dbt/run.sh build`;
   there is no separate JS validator. **Count the columns from

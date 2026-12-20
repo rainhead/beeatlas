@@ -12,6 +12,11 @@
 # Stelis skips work whose inputs are unchanged and is partial-success: a failed
 # task blocks only its dependents, and the non-zero exit propagates here.
 #
+# The graph Stelis builds is this repo's stelis/beeatlas.rkt, loaded by module path
+# (Stelis ADR 0020). It requires the engine as the `stelis` collection, so the
+# collection must be linked to the same checkout as STELIS_DIR; the check below
+# refuses a mismatch rather than let it fail as "not a project value".
+#
 # Env (same contract as data/nightly.sh):
 #   STELIS_DIR      stelis checkout               (default: ~/dev/stelis)
 #   EXPORT_DIR      where artifacts land          (default: <repo>/public/data)
@@ -38,8 +43,19 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STELIS_DIR="${STELIS_DIR:-$HOME/dev/stelis}"
 EXPORT_DIR="${EXPORT_DIR:-$REPO_ROOT/public/data}"
 
+STELIS_PROJECT="$REPO_ROOT/stelis/beeatlas.rkt"
+
 if [[ ! -f "$STELIS_DIR/src/main.rkt" ]]; then
     echo "ERROR: no stelis checkout at $STELIS_DIR (set STELIS_DIR)" >&2
+    exit 1
+fi
+_linked=$(racket -l racket/base -l racket/path \
+    -e '(display (path-only (collection-file-path "main.rkt" "stelis" #:fail (lambda (_) ""))))' 2> /dev/null || true)
+if [[ -z "$_linked" || "$(cd "$_linked" 2> /dev/null && pwd -P)" != "$(cd "$STELIS_DIR/src" && pwd -P)" ]]; then
+    echo "ERROR: the racket collection 'stelis' is linked to '${_linked:-nothing}'," >&2
+    echo "not to $STELIS_DIR/src, so the graph would load another engine's modules." >&2
+    echo "Link it with: bash $STELIS_DIR/scripts/link-collection.sh" >&2
+    echo "or run one command against this checkout with $STELIS_DIR/scripts/with-this-engine.sh." >&2
     exit 1
 fi
 
@@ -52,7 +68,7 @@ fi
 # the build's report (STELIS_REPORT_DIR, below), so this stays for asking by hand.
 if [[ "${1:-}" == "--moved-keys" ]]; then
     cd "$STELIS_DIR"
-    exec env BEEATLAS_DIR="$REPO_ROOT" racket src/main.rkt "$@"
+    exec env BEEATLAS_DIR="$REPO_ROOT" racket src/main.rkt --project "$STELIS_PROJECT" "$@"
 fi
 
 mkdir -p "$EXPORT_DIR"
@@ -72,7 +88,7 @@ if [[ "$1" == "--all" ]]; then _full_build=1; fi
 
 cd "$STELIS_DIR"
 
-_stelis() { env BEEATLAS_DIR="$REPO_ROOT" racket src/main.rkt "$@"; }
+_stelis() { env BEEATLAS_DIR="$REPO_ROOT" racket src/main.rkt --project "$STELIS_PROJECT" "$@"; }
 
 # Optional pre-build plan. Same scope ("$@") and export-dir as the build below, so
 # freshness is judged against the artifacts the build will actually read. Runs first
@@ -84,7 +100,7 @@ if [[ -n "${STELIS_EXPLAIN:-}" ]]; then
 fi
 
 env BEEATLAS_DIR="$REPO_ROOT" \
-    racket src/main.rkt --build --export-dir "$EXPORT_DIR" \
+    racket src/main.rkt --project "$STELIS_PROJECT" --build --export-dir "$EXPORT_DIR" \
     ${STELIS_REPORT_DIR:+--report-dir "$STELIS_REPORT_DIR"} "$@"
 
 # The site's "Data as of" clock (beeatlas-923). Written HERE, beside the artifacts it

@@ -91,7 +91,7 @@ echo "pipeline absent, as intended"
 duckdb -c "LOAD sqlite_scanner" > /dev/null
 echo "duckdb loads sqlite_scanner"
 bash /opt/stelis/scripts/preflight.sh
-(cd /opt/stelis && BEEATLAS_DIR=/app SOURCE_DATE_EPOCH=1700000000 racket src/main.rkt --project beeatlas --help > /dev/null)
+(cd /opt/stelis && BEEATLAS_DIR=/app SOURCE_DATE_EPOCH=1700000000 racket src/main.rkt --project /app/stelis/beeatlas.rkt --help > /dev/null)
 echo "stelis  loads the beeatlas graph"
 echo "offline-gate: toolchain answers with no network"
 '

@@ -1,0 +1,38 @@
+# The Stelis graph in stelis/ (Stelis ADR 0020) and its tests, run in the Stelis
+# image this repo pins (fly/stelis-commit, fly/stelis-digest). That image holds
+# Racket and the engine as the `stelis` collection, and nothing of beeatlas's, so
+# the tests that check the graph against a finished build or the pipeline's
+# databases say NOT CHECKED here; they run in the nightly's gate (data/nightly.sh),
+# which has both. What runs here is everything that needs only the checkout: the
+# graph loads, its plan and contracts hold, and the engine code it runs is tracked.
+name: Stelis graph
+
+on:
+  push:
+    branches: ['**']
+
+concurrency:
+  group: stelis-graph-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Stelis graph tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # SOURCE_DATE_EPOCH: the graph's build clock otherwise reads the checkout's
+      # git history, and the image has no git.
+      - name: Test the graph in the pinned Stelis image
+        run: |
+          digest=$(tr -d '[:space:]' < fly/stelis-digest)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "fly/stelis-digest: not a digest: '$digest'" >&2; exit 1; }
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -e BEEATLAS_DIR=/app -e SOURCE_DATE_EPOCH=1700000000 -e STELIS_STATE_DIR=/tmp/stelis-state \
+            -v "$PWD:/app" -w /app \
+            --entrypoint raco "ghcr.io/rainhead/stelis@$digest" \
+            test stelis/*-test.rkt

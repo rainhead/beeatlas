@@ -202,3 +202,6 @@ data/notes-dev.db-wal
 # the export only duplicated the Dolt ref and conflicted on merge. bd's config
 # and hooks stay tracked; .beads/.gitignore, which bd manages, ignores the rest.
 .beads/*.jsonl
+
+# Racket bytecode for the Stelis graph in stelis/ (raco make writes it beside the source)
+compiled/

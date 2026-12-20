@@ -15,7 +15,7 @@
 #      lock (shared with the st-nee write path: nightly and a note write
 #      serialize here).
 #   2. Source NVM, `nvm use` the .nvmrc-pinned node, git pull BOTH repos —
-#      this one and the stelis checkout that owns the task graph, since a
+#      this one and the stelis checkout that runs this repo's graph, since a
 #      change spanning the two ships only if both move (beeatlas-cwh) —
 #      `pnpm install --frozen-lockfile` in both Node trees, uv sync. It refuses to
 #      run in the Machine's image, which has no pipeline, and in the nightly image
@@ -282,6 +282,9 @@ cd "$REPO_ROOT"
 use_pinned_node
 STELIS_DIR="${STELIS_DIR:-$HOME/dev/stelis}"
 export STELIS_DIR
+# The graph is this repo's, loaded by module path (Stelis ADR 0020); STELIS_DIR is
+# only the engine.
+STELIS_PROJECT="$REPO_ROOT/stelis/beeatlas.rkt"
 if in_nightly_image; then
     # The nightly image (ADR 0047): the commit, Stelis and every dependency were fixed
     # when Hostess built it, at the Machine's commit, and Stelis is compiled in it.
@@ -294,12 +297,13 @@ elif [[ -n "${BEEATLAS_CODE_PINNED:-}" ]]; then
     # note saves over what it builds.
     describe_code
     echo "  stelis: $(git -C "$STELIS_DIR" rev-parse --short HEAD) (pinned by fly/stelis-commit)"
-    (cd "$STELIS_DIR" && raco make src/main.rkt)
+    (cd "$STELIS_DIR" && raco make src/main.rkt "$STELIS_PROJECT")
 else
     git pull --ff-only
 
-    # Sync STELIS too (beeatlas-cwh). The task graph lives in a SEPARATE repo, so a
-    # change spanning both — a loader + dbt model here, its graph node there — ships
+    # Sync STELIS too (beeatlas-cwh). The engine lives in a SEPARATE repo (the graph,
+    # stelis/beeatlas.rkt, has been in this one since Stelis ADR 0020), so a change
+    # spanning both — a graph node here, the engine feature it uses there — ships
     # only if BOTH move. Pulling one was a real failure on 2026-07-25: the new dbt
     # model ran against a graph that never produced its input, and the error named a
     # missing SCHEMA, which reads like a broken migration rather than "the other repo
@@ -318,14 +322,14 @@ else
     # --ff-only. That has to name STELIS_DIR HERE rather than surface an hour later as
     # a dbt Catalog Error.
     if [[ ! -d "$STELIS_DIR/.git" ]]; then
-        echo "FATAL: no stelis git checkout at $STELIS_DIR — the task graph lives" >&2
-        echo "there and cannot be synced. Set STELIS_DIR, or clone" >&2
+        echo "FATAL: no stelis git checkout at $STELIS_DIR — the engine that runs the" >&2
+        echo "graph lives there and cannot be synced. Set STELIS_DIR, or clone" >&2
         echo "github.com/rainhead/stelis." >&2
         exit 78  # EX_CONFIG
     fi
     if ! git -C "$STELIS_DIR" pull --ff-only; then
         echo "FATAL: 'git pull --ff-only' failed in the STELIS checkout $STELIS_DIR" >&2
-        echo "(dirty working tree? diverged branch?). That checkout owns the task" >&2
+        echo "(dirty working tree? diverged branch?). That checkout runs the task" >&2
         echo "graph; building with a stale one fails deep inside dbt instead of here." >&2
         exit 1
     fi
@@ -335,7 +339,7 @@ else
     # the 2026-07-25 recovery needed it. Non-fatal if raco is absent: `racket` is what
     # fetch-data.sh actually invokes, and it would fail with a better message.
     if command -v raco > /dev/null; then
-        (cd "$STELIS_DIR" && raco make src/main.rkt)
+        (cd "$STELIS_DIR" && raco make src/main.rkt "$STELIS_PROJECT")
     else
         echo "  WARN: raco not on PATH — skipping stelis bytecode build" >&2
     fi
@@ -351,10 +355,11 @@ fi
 # and it prints the install command.
 #
 # DRIFT (the stelis suite, st-r0x): stelis MIRRORS things that live in this repo
-# — notes-digest hardcodes notes_harvest's join, filter, and hashed field list;
-# the graph declares each task's inputs and outputs. Nothing but stelis's tests
-# ties the two, and they CANNOT run in stelis's CI, which has no beeatlas
-# checkout. This host has both repos, so it is the only place they run at all.
+# — notes-digest hardcodes notes_harvest's join, filter, and hashed field list.
+# And the graph, now in this repo's stelis/, declares each task's inputs and
+# outputs, which its tests check against the checkout and a finished build. Both
+# suites run here: Stelis's own src/*-test.rkt and the graph's stelis/*-test.rkt.
+# CI runs the graph's tests too, but without a finished build to check against.
 #
 # BEEATLAS_DIR is load-bearing, not decoration. Those tests default it to a path
 # that exists only on Peter's laptop, and SKIP when it is absent — measured
@@ -399,7 +404,7 @@ else
         echo "WARN: no previous build in $EXPORT_DIR — first run on this layout?" >&2
         echo "WARN: the Stelis tests that need a finished build are UNRUN this once." >&2
     fi
-    if ! (cd "$STELIS_DIR" &&           BEEATLAS_DIR="$REPO_ROOT" STELIS_STATE_DIR="$_stelis_test_state"           STELIS_REFERENCE_DIR="$EXPORT_DIR" env ${_require_gated:+STELIS_REQUIRE_GATED=1} raco test src/*-test.rkt); then
+    if ! (cd "$STELIS_DIR" &&           BEEATLAS_DIR="$REPO_ROOT" STELIS_STATE_DIR="$_stelis_test_state"           STELIS_REFERENCE_DIR="$EXPORT_DIR" env ${_require_gated:+STELIS_REQUIRE_GATED=1} raco test src/*-test.rkt "$REPO_ROOT"/stelis/*-test.rkt); then
         rm -rf "$_stelis_test_state"
         echo "STELIS TEST GATE FAILED in $(_elapsed $_t0) — aborting publish" >&2
         # State the outcome and the reason for ABORTING; do not name a cause.
@@ -508,7 +513,7 @@ if [[ -n "${_sb_num:-}" ]]; then
     _outcome="not-published"
     [[ -n "${_published:-}" ]] && _outcome="published"
     ( cd "$STELIS_DIR" && env BEEATLAS_DIR="$REPO_ROOT" racket src/main.rkt \
-        --mark-publish "$_sb_num" "$_sb_epoch" "$_outcome" "${_stage:-unknown}" nightly ) || true
+        --project "$STELIS_PROJECT" --mark-publish "$_sb_num" "$_sb_epoch" "$_outcome" "${_stage:-unknown}" nightly ) || true
 fi
 if [[ -f "$STELIS_STATE_DIR/build-log.html" && -d "$SITE_ROOT" ]]; then
     cp "$STELIS_STATE_DIR/build-log.html" "$SITE_ROOT/build-log.html" || true
@@ -602,7 +607,7 @@ _t0=$(date +%s)
 if [[ -n "${SKIP_STELIS_GATE:-}" ]]; then
     echo "WARN: SKIP_STELIS_GATE set — BYPASSING the stelis edge check." >&2
     echo "WARN: this publishes with the declared task inputs and outputs UNVERIFIED." >&2
-elif ! (cd "$STELIS_DIR" && env BEEATLAS_DIR="$REPO_ROOT" racket src/main.rkt --verify-edges --export-dir "$EXPORT_DIR"); then
+elif ! (cd "$STELIS_DIR" && env BEEATLAS_DIR="$REPO_ROOT" racket src/main.rkt --project "$STELIS_PROJECT" --verify-edges --export-dir "$EXPORT_DIR"); then
     echo "STELIS EDGE CHECK FAILED in $(_elapsed $_t0) — aborting publish" >&2
     echo "--verify-edges exited non-zero, so the declared inputs and outputs of the" >&2
     echo "tasks it covers are unverified and this run will not publish on them. The" >&2
