@@ -223,15 +223,17 @@ def test_load_checklist_skips_a_name_of_two_species(checklist_sample_db):
     assert angelicus == [("Chelan",), ("King",), ("Whitman",)]
 
 
-def test_load_checklist_logs_the_skipped_name_of_two_species(capsys):
+def test_load_checklist_logs_the_skipped_name_of_two_species(capsys, monkeypatch):
     import checklist_pipeline as mod
-    old = mod.CHECKLIST_PATH
-    mod.CHECKLIST_PATH = FIXTURES_DIR / "wa_bee_checklist_sample.tsv"
+    monkeypatch.setattr(mod, "CHECKLIST_PATH", FIXTURES_DIR / "wa_bee_checklist_sample.tsv")
+    monkeypatch.setattr(mod, "CHECKLIST_RECORDS_PATH", FIXTURES_DIR / "checklist_records_sample.tsv")
+    monkeypatch.setattr(mod, "CHECKLIST_RECORDS_FULL_PATH", FIXTURES_DIR / "checklist_sample.csv")
+    monkeypatch.setattr(mod, "TAXA_PATH", FIXTURES_DIR / "taxa_subset.csv.gz")
+    monkeypatch.setattr(mod, "_TAXA_ANCESTRY", None)
     con = duckdb.connect(":memory:")
     try:
         mod.load_checklist(con=con)
     finally:
-        mod.CHECKLIST_PATH = old
         con.close()
     out = capsys.readouterr().out
     assert "skipped 'Agapostemon angelicus/texanus'" in out

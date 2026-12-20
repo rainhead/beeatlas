@@ -58,6 +58,7 @@ EXPECTED_LETTERED = 24
 EXPECTED_SLASH = 2
 EXPECTED_INTRODUCED = 17
 EXPECTED_WITHOUT_COUNTIES = 7
+EXPECTED_PAIRS = 3205  # (species, county) pairs, not counting the two-species entries
 
 COUNTIES = [
     "Adams", "Asotin", "Benton", "Chelan", "Clallam", "Clark", "Columbia",
@@ -80,6 +81,11 @@ _END_HEADING = "Bee species likely to occur in Washington"
 # A running head: "Bees of Washington   1025" or "1008 Chanda S. Bartholomew et al. / ...".
 _RUNNING_HEAD_RE = re.compile(
     r"^\s*(?:Bees of Washington\s+\d+|\d+\s+Chanda S\. Bartholomew et al\..*|\d+)\s*$"
+)
+# "Genus Bombus Latreille", or a run of family, subfamily and tribe names such as
+# "Apidae: Anthophorinae: Anthophorini". Both start in the first column.
+_HEADING_RE = re.compile(
+    r"^(?:Genus [A-Z][A-Za-z-]+(?: [A-Za-z-]+)*|(?:[A-Z][a-z]+(?:idae|inae|ini)[:\s]*)+)\s*$"
 )
 _ENTRY_START_RE = re.compile(r"^(\d{1,3})([a-z]?)\.\s+(?=\S)")
 _LABEL_RE = re.compile(r"County [Rr]ecords?:")
@@ -140,13 +146,15 @@ def checklist_body(text: str) -> list[str]:
 
 
 def clean_lines(lines: list[str]) -> list[str]:
-    """Drop blank lines, running heads, page numbers and headings."""
+    """Drop blank lines, running heads, page numbers and headings.
+
+    Only a line that looks like a heading is dropped. Any other line is content,
+    even one that starts in the first column.
+    """
     body: list[str] = []
     for line in lines:
-        if not line.strip() or _RUNNING_HEAD_RE.match(line):
+        if not line.strip() or _RUNNING_HEAD_RE.match(line) or _HEADING_RE.match(line):
             continue
-        if not line[0].isspace() and not _ENTRY_START_RE.match(line):
-            continue  # a heading
         body.append(line.rstrip())
     return body
 
@@ -167,6 +175,8 @@ def split_entries(lines: list[str], first: int = 1) -> list[tuple[int, str, str]
             last = entries[-1] if entries else None
             starts_new = number == expected and not letter
             starts_letter = bool(last) and number == last[0] and bool(letter)
+            if not letter and number < expected and not line[0].isspace():
+                raise ChecklistError(f"entry {number} appears again after entry {expected - 1}")
             if starts_new or starts_letter:
                 entries.append((number, letter, [line]))
                 if starts_new:
@@ -325,6 +335,9 @@ def check_invariants(result: Checklist) -> None:
     introduced = {s for s, _, i in result.rows if i}
     if len(introduced) != EXPECTED_INTRODUCED:
         problems.append(f"{len(introduced)} introduced species, expected {EXPECTED_INTRODUCED}")
+    pairs = {(s, c) for s, c, _ in result.rows if c and "/" not in s}
+    if len(pairs) != EXPECTED_PAIRS:
+        problems.append(f"{len(pairs)} (species, county) pairs, expected {EXPECTED_PAIRS}")
     bad = {c for _, c, _ in result.rows if c and c not in COUNTIES}
     if bad:
         problems.append(f"counties that are not Washington's: {sorted(bad)}")

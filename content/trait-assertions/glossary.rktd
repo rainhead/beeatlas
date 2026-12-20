@@ -55,8 +55,8 @@
  ;; Whether a species belongs in the place. It is stated for a region, because a
  ;; species can be native to one and introduced to another.
  (trait native-status scalar
-   (native "The species' native range includes the region.")
-   (introduced "The species' native range does not include the region: it arrived there through people, whether by accident or on purpose."))
+   (native "The source says the species' native range includes the region.")
+   (introduced "The source says the species' native range does not include the region."))
 
  (qualifier
    (uncertain "The source marks this as doubtful."))

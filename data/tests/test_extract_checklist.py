@@ -204,15 +204,15 @@ def test_bracketed_synonym_before_the_county_list():
 
 
 def test_bracketed_synonym_after_the_county_list():
-    # Entry 364's list is followed by a synonym; no county is read from it.
+    # Entry 364 (a real one) has its synonym right after the list, with no section between.
     e = one(
         """
-5. Andrena (Andrena) frigida Smith, 1853. County records: King1,2,3,11,117, Kit-
-      sap2,3,11, Pend Oreille3,11. Seasonality: Feb117. [= Cilissa albihirta Ashmead, 1890]
+364. * Lasioglossum (Leuchalictus) leucozonium (Schrank, 1781). County records:
+     Thurston119. [= Halictus similis Smith, 1853].
 """,
-        first=5,
+        first=364,
     )
-    assert e.counties == ["King", "Kitsap", "Pend Oreille"]
+    assert e.counties == ["Thurston"]
 
 
 # --- the county list ----------------------------------------------------------
@@ -364,16 +364,52 @@ def test_checklist_body_needs_entry_1_and_the_end_heading():
         ex.checklist_body("1. Andrena (Andrena) aculeata LaBerge, 1980. County records: Whitman11.\n")
 
 
+def committed_text() -> str:
+    return ex.TEXT_PATH.read_text(encoding="utf-8")
+
+
 def test_a_gap_in_the_numbers_stops_the_parse():
-    text = (
-        "1. Andrena (Andrena) aculeata LaBerge, 1980. County records: Whitman11.\n"
-        "3. Andrena (Andrena) birtwelli Cockerell, 1901. County records: Kittitas1.\n"
-    )
-    lines = ex.clean_lines(text.split("\n"))
-    # entry 3 does not start a new entry (2 was expected), so it is read as a
-    # continuation of entry 1, and the checks on the whole text then fail.
-    [(number, _, flat)] = ex.split_entries(lines)
-    assert number == 1 and "birtwelli" in flat
+    # Entry 101 is renumbered 102, so 101 is missing.
+    text = committed_text()
+    assert "\n101. " in text
+    with pytest.raises(ex.ChecklistError):
+        ex.build(text.replace("\n101. ", "\n102. ", 1))
+
+
+def test_a_repeated_entry_number_stops_the_parse():
+    # Entry 101 is numbered 100 again; it must not be absorbed into entry 100.
+    text = committed_text()
+    with pytest.raises(ex.ChecklistError, match="appears again"):
+        ex.build(text.replace("\n101. ", "\n100. ", 1))
+
+
+def test_a_changed_pair_count_stops_the_parse():
+    # One county added to entry 1 makes 3,206 pairs where the paper's make 3,205.
+    text = committed_text()
+    assert "County records: Whitman11." in text
+    with pytest.raises(ex.ChecklistError, match="pairs, expected 3205"):
+        ex.build(text.replace("County records: Whitman11.", "County records: Whitman11, King11.", 1))
+
+
+def test_a_county_line_in_the_first_column_is_still_read():
+    # A line of Bombus occidentalis (entry 148) loses its indent. It is content,
+    # not a heading, so the output must not change.
+    text = committed_text()
+    line = "     Lincoln1,2,3, Mason1,2,3, Okanogan1,2,3,59, Pacific1,2,3, Pend Oreille1,2,3, Pierce1,2,3,"
+    assert line in text
+    mutated = ex.build(text.replace(line, line.lstrip(), 1))
+    assert mutated.rows == ex.build(text).rows
+
+
+def test_headings_are_dropped_but_other_first_column_lines_are_not():
+    lines = ex.clean_lines([
+        "Apidae: Anthophorinae: Anthophorini",
+        "Xylocopinae  Ceratinini",
+        "Genus Lasioglossum Curtis",
+        "Genus Dioxys Lepeletier and Serville",
+        "Lincoln1,2,3, Mason1,2,3,",
+    ])
+    assert lines == ["Lincoln1,2,3, Mason1,2,3,"]
 
 
 # --- the whole committed text -------------------------------------------------
