@@ -39,14 +39,15 @@
      (stem "The hollow or pithy stem of a plant, or a trap nest made of one.")
      (bark "Beneath or within the bark of a tree or stump.")
      (gall "An insect gall on a plant, such as an oak-apple gall.")
-     (other-nests "An abandoned nest of another bee or wasp, in the ground or above it, such as the mud nests of Sceliphron wasps."))
+     (other-nests "An abandoned nest of another bee or wasp, in the ground or above it, such as the mud nests of Sceliphron wasps.")
+     (paper-tube "A tube of paper or cardboard set out as a trap nest."))
    (material
      (leaf-pulp "Leaves she chews into a pulp or mastic.")
      (mud "Mud.")
      (sand "Sand grains, set into the material she builds with.")
      (plant-fiber "Plant fibres.")
      (resin "Plant resin.")
-     (wood-chips "Chips of wood or pith, often from the walls of the cavity she nests in."))
+     (wood-chips "Chips or sawdust of wood or pith, sometimes chewed to a pulp, often from the walls of the cavity she nests in."))
    (part
      (partition "The wall between one brood cell and the next.")
      (plug "The plug that closes the nest after its last cell.")))
