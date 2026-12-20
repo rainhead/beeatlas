@@ -158,10 +158,11 @@ def test_load_checklist_populates_species_rows(checklist_sample_db):
     n_status = con.execute(
         "SELECT count(*) FROM checklist_data.species WHERE status <> 'verified'"
     ).fetchone()[0]
-    # species table comes from wa_bee_checklist_sample.tsv (6 species in fast-tier
-    # fixture). Pinned to exact count (WR-02 / D-09): 6 distinct species in sample.
+    # species table comes from wa_bee_checklist_sample.tsv (7 species in fast-tier
+    # fixture, one of them with no county; the slash name is not a species).
+    # Pinned to exact count (WR-02 / D-09).
     # The structural/quality invariants (n_null == 0, n_status == 0) are preserved.
-    assert n == 6, f"expected exactly 6 distinct species in sample fixture, got {n}"
+    assert n == 7, f"expected exactly 7 distinct species in sample fixture, got {n}"
     assert n_null == 0, "every row must have canonical_name populated"
     assert n_status == 0, "every row must have status='verified'"
 
@@ -203,6 +204,50 @@ def test_load_checklist_creates_species_counties_table(checklist_sample_db):
     n = con.execute("SELECT count(*) FROM checklist_data.species_counties").fetchone()[0]
     assert cols == ["scientificName", "county"]
     assert n == 8, f"expected exactly 8 (species, county) rows in sample fixture, got {n}"
+
+
+def test_load_checklist_skips_a_name_of_two_species(checklist_sample_db):
+    """An entry naming two possible species (the paper's 303a, 441a) is not a species,
+    and its counties are not recorded under either, so it is in neither table."""
+    con = checklist_sample_db
+    for table in ("species", "species_counties"):
+        n = con.execute(
+            f"SELECT count(*) FROM checklist_data.{table} WHERE scientificName LIKE '%/%'"
+        ).fetchone()[0]
+        assert n == 0, f"{table} must not hold a slash name"
+    # The two species it names are on the checklist only through their own entries.
+    angelicus = con.execute(
+        "SELECT county FROM checklist_data.species_counties "
+        "WHERE scientificName = 'Agapostemon angelicus' ORDER BY county"
+    ).fetchall()
+    assert angelicus == [("Chelan",), ("King",), ("Whitman",)]
+
+
+def test_load_checklist_logs_the_skipped_name_of_two_species(capsys, monkeypatch):
+    import checklist_pipeline as mod
+    monkeypatch.setattr(mod, "CHECKLIST_PATH", FIXTURES_DIR / "wa_bee_checklist_sample.tsv")
+    monkeypatch.setattr(mod, "CHECKLIST_RECORDS_PATH", FIXTURES_DIR / "checklist_records_sample.tsv")
+    monkeypatch.setattr(mod, "CHECKLIST_RECORDS_FULL_PATH", FIXTURES_DIR / "checklist_sample.csv")
+    monkeypatch.setattr(mod, "TAXA_PATH", FIXTURES_DIR / "taxa_subset.csv.gz")
+    monkeypatch.setattr(mod, "_TAXA_ANCESTRY", None)
+    con = duckdb.connect(":memory:")
+    try:
+        mod.load_checklist(con=con)
+    finally:
+        con.close()
+    out = capsys.readouterr().out
+    assert "skipped 'Agapostemon angelicus/texanus'" in out
+
+
+def test_load_checklist_keeps_a_species_with_no_county(checklist_sample_db):
+    """The paper numbers seven species it gives no county for; each is on the checklist."""
+    con = checklist_sample_db
+    assert con.execute(
+        "SELECT count(*) FROM checklist_data.species WHERE scientificName = 'Andrena chalybioides'"
+    ).fetchone()[0] == 1
+    assert con.execute(
+        "SELECT count(*) FROM checklist_data.species_counties WHERE scientificName = 'Andrena chalybioides'"
+    ).fetchone()[0] == 0
 
 
 def test_load_checklist_source_citation_set(checklist_sample_db):

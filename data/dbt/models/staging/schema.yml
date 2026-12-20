@@ -79,6 +79,9 @@ models:
       - name: canonical_name
         data_tests:
           - not_null
+          # Two checklist names that resolved to one accepted name would make
+          # marts/checklist.sql repeat that species' county rows.
+          - unique
 
   - name: stg_inat_expert__identifications
     description: >

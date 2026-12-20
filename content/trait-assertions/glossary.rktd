@@ -52,5 +52,14 @@
      (partition "The wall between one brood cell and the next.")
      (plug "The plug that closes the nest after its last cell.")))
 
+ ;; Whether a species belongs in the place. It is stated for a region, because a
+ ;; species can be native to one and introduced to another.
+ (trait native-status scalar
+   (native "The source says the species' native range includes the region.")
+   (introduced "The source says the species' native range does not include the region."))
+
  (qualifier
-   (uncertain "The source marks this as doubtful.")))
+   (uncertain "The source marks this as doubtful."))
+
+ (region
+   (washington within "The state of Washington.")))

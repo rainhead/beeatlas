@@ -68,4 +68,4 @@ Priority order, prefix literals, the positional-coupling rule, and the same-occu
 
 - **Ecdysis** — the entomological collections database; the authoritative specimen catalog (arm 1).
 - **iNaturalist** — observation platform; source of samples, WABA-photo specimens, and expert observations (arms 2–4). WABA collectors photograph bees here before cataloguing.
-- **Bartholomew et al. 2024** — the Washington state bee checklist (arm 5), a committed CSV.
+- **Bartholomew et al. 2024** — the Washington state bee checklist (arm 5). A species is **on the checklist** when the paper gives it a numbered entry (565 species, 7 of them with no county); an entry naming two possible species is not a species. A committed TSV, generated from the paper's text by `data/checklists/extract_checklist.py` ([ADR 0050](docs/adr/0050-the-washington-checklist-is-generated-from-the-papers-text.md)).

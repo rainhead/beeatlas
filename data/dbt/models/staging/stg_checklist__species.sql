@@ -5,11 +5,14 @@
 -- checklist entry with occurrence data under the accepted canonical_name.
 -- Used by:
 --   int_species_universe: FULL OUTER JOIN axis (checklist half)
---   checklist.sql mart: joins stg_checklist__species for species info
+--   checklist.sql mart: joins stg_checklist__species for species info. It matches
+--     the checklist's county rows on checklist_name, the name as the paper wrote it,
+--     because scientificName here has already been rewritten to the accepted name.
 --   test_lin05_lineage_coverage: species_universe CTE
 {{ config(materialized='view') }}
 
 SELECT
+    s.scientificName AS checklist_name,
     CASE WHEN syn.accepted_name IS NOT NULL
          THEN upper(left(syn.accepted_name, 1)) || substring(syn.accepted_name, 2)
          ELSE s.scientificName
