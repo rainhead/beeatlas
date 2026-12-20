@@ -535,7 +535,7 @@
          (define note (string-append
                        (summary (hash-count (hash-ref j 'species))
                                 (for/sum ([f (in-list files)]) (length (source-file-assertions f)))
-                                (length files) (length helds) agree gaps bad uncovered report)
+                                (length files) helds agree gaps bad uncovered report)
                        (deps-summary hosts forage)
                        (format "; at-risk: ~a strict fact(s) (~a base, ~a derived, ~a disputed)"
                                (+ (length risk-base) (length risk-derived))
