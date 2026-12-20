@@ -33,7 +33,7 @@
  ;; values come from Cane, Griswold and Parker 2007's key to their Table 1.
  (trait nest structured
    (site
-     (soil "A burrow she digs in the ground.")
+     (soil "A nest below the ground, whether she digs the burrow or reuses one.")
      (surface "Cells fixed to a hard surface, typically a stone.")
      (wood "A hole in wood: a beetle burrow or other cavity in dead wood, or a hole drilled in a wooden nest block.")
      (stem "The hollow or pithy stem of a plant, or a trap nest made of one.")
