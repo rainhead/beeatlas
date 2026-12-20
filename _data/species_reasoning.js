@@ -3,10 +3,15 @@
 // Reads public/data/species_reasoning.json, produced by stelis's `taxon-reasoning`
 // node — a Datalog closure that inherits curated high-rank trait assertions
 // ("all Nomadinae are cleptoparasitic") down the taxonomic rank tree to every
-// descendant species. The artifact has two halves:
+// descendant species. The atlas's own assertions arrive as two keys:
 //   glossary: Record<value, definition>   what a trait value MEANS, said once
 //   species:  Record<canonical_name, DerivedTrait[]> where DerivedTrait is
 //     { trait, value, because: { rank, taxon }, explanation, hosts?, note? }
+// and every source's assertions, the atlas's included, as two more (Stelis ADR
+// 0021 decision 12; a file from before that change has neither):
+//   glossary_by_trait: { traits, qualifiers, regions }
+//   assertions: Record<canonical_name, Assertion[]>, each with its source key in
+//     content/publications.toml, its proof, and any correction.
 //
 // The split is deliberate and was a review finding: an earlier version inlined a
 // definition of cleptoparasitism into every species' sentence, so a reader
@@ -39,20 +44,38 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import TOML from '@iarna/toml';
 import { buildDataDir } from '../lib/build-data-dir.js';
+import { missingSources } from '../lib/trait-sources.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..');
 const speciesReasoningPath = join(buildDataDir(repoRoot), 'species_reasoning.json');
 
-let raw = { glossary: {}, species: {} };
+const publications = TOML.parse(readFileSync(join(repoRoot, 'content', 'publications.toml'), 'utf8'));
+
+let raw = { glossary: {}, species: {}, glossary_by_trait: null, assertions: {} };
 if (existsSync(speciesReasoningPath)) {
   try {
     const parsed = JSON.parse(readFileSync(speciesReasoningPath, 'utf8'));
-    raw = { glossary: parsed.glossary ?? {}, species: parsed.species ?? {} };
+    raw = {
+      glossary: parsed.glossary ?? {},
+      species: parsed.species ?? {},
+      glossary_by_trait: parsed.glossary_by_trait ?? null,
+      assertions: parsed.assertions ?? {},
+    };
   } catch (err) {
     console.warn(`_data/species_reasoning.js: WARNING — could not parse ${speciesReasoningPath} (${err}); returning empty`);
   }
+}
+
+// Outside the try on purpose: a missing register entry is the curator's mistake
+// to fix, not a damaged file to tolerate (ADR 0049 decision 1).
+const missing = missingSources(raw, publications);
+if (missing.length > 0) {
+  throw new Error(
+    `_data/species_reasoning.js: ${speciesReasoningPath} cites source(s) missing from content/publications.toml: ${missing.join(', ')}`,
+  );
 }
 
 // Per species, the DISTINCT terms its derived traits use, paired with their
@@ -68,4 +91,11 @@ const terms = Object.fromEntries(
   ]),
 );
 
-export default { glossary: raw.glossary, species: raw.species, terms };
+export default {
+  glossary: raw.glossary,
+  species: raw.species,
+  terms,
+  glossaryByTrait: raw.glossary_by_trait,
+  assertions: raw.assertions,
+  publications,
+};

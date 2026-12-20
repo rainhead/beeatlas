@@ -1,0 +1,28 @@
+# The publications BeeAtlas cites, each recorded once under a short key
+# (ADR 0049 decision 1).
+#
+# A trait assertion file in content/trait-assertions/ names its source by one of
+# these keys, and the species page looks the key up here. The site build fails
+# on a key this file lacks (_data/species_reasoning.js).
+#
+# Fields:
+#   citation  the full citation, as the page prints it
+#   doi       a DOI, when the publication has one
+#   url       a link, when it has no DOI or the DOI does not lead to it
+#   terms     what we may take from it and how we credit it
+#
+# The atlas's own assertions use the key `beeatlas`.
+#
+# A deploy renders against the last nightly's artifact, so a key it cites must
+# stay here until a nightly has run without it. To rename a key, add the new one,
+# change the fact files, and remove the old one after the next nightly.
+
+[beeatlas]
+citation = "Washington Bee Atlas. Curated trait assertions."
+url = "https://beeatlas.net/"
+terms = "The atlas's own statements, reviewed in this repository."
+
+[cane-2007]
+citation = "Cane, J. H., T. Griswold and F. D. Parker. 2007. Substrates and materials used for nesting by North American Osmia bees (Hymenoptera: Apiformes: Megachilidae). Annals of the Entomological Society of America 100(3): 350–358."
+doi = "10.1603/0013-8746(2007)100[350:SAMUFN]2.0.CO;2"
+terms = "Facts transcribed from Table 1 with a citation to the source; the table itself is not reproduced."

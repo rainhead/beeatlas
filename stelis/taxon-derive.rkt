@@ -4,12 +4,13 @@
 ;; taxon-inherit.rkt's pure core runnable as a build node.
 ;;
 ;; Mirrors delta-explain.rkt's relationship to delta.rkt: the core stays pure and
-;; testable on fixtures, and EVERYTHING that touches DuckDB, the fact file, or the
+;; testable on fixtures, and EVERYTHING that touches DuckDB, the fact files, or the
 ;; filesystem lives here. Effects at the boundary (DESIGN), even when the
 ;; transform itself has moved inside the engine.
 ;;
 ;; What it does, in order: read each species' lineage off the species mart, fold
-;; the lineages into one rank tree, read the curated assertions, run the closure,
+;; the lineages into one rank tree, read the fact directory (one file per source,
+;; Stelis ADR 0021), run the closure,
 ;; refuse to publish a conflicted result, cross-check against Bee-Gap's
 ;; independent per-species values, and write the reasoning artifact.
 
@@ -21,6 +22,7 @@
          racket/file
          stelis/duckdb
          stelis/taxon-inherit
+         stelis/taxon-assertions
          stelis/taxon-edges
          stelis/taxon-risk
          stelis/cache   ; env-resolve — artifact name -> where it lives
@@ -138,40 +140,75 @@
 
 ;; --- The published artifact --------------------------------------------------------
 
-;; reasoning-jsexpr : (listof inherited) hash hash -> jsexpr
-;; The artifact: canonical_name -> the traits derived for it, each with its proof
-;; and its learner-facing sentence. Derived facts whose subject is a HIGHER taxon
-;; (genus:Nomada and friends) are computed too and simply not emitted here — the
-;; higher-taxon pages are a later slice, and this file's key space is species.
-;; Object keys are emitted sorted (write-json orders them), and the per-species
-;; list keeps the core's total order, so the file is byte-stable.
-(define (reasoning-jsexpr rows index assertions glossary)
-  (define ix (assertion-index assertions))
+;; reasoning-jsexpr : (listof (cons inherited tassertion)) (listof held) hash glossary
+;;                   -> jsexpr
+;; The artifact. Two halves, kept side by side for one release (Stelis ADR 0021
+;; decision 12), because a deploy renders against the previous nightly's file:
+;;
+;;   glossary, species   the atlas's own scalar assertions, as before: canonical_name
+;;                       -> the traits derived for it, each with its proof and its
+;;                       learner-facing sentence; the glossary flat by value.
+;;   glossary_by_trait,  every published assertion from every source, by species,
+;;   assertions          with its fields, its proof (a taxon or a source's group),
+;;                       how many atlas species it covers, and any correction; the
+;;                       glossary keyed by trait and property.
+;;
+;; Only species are emitted: this file's key space is species. Object keys are
+;; emitted sorted (write-json orders them), and each list keeps the core's total
+;; order, so the file is byte-stable.
+(define (reasoning-jsexpr atlas-rows helds index g)
   (define by-species (make-hash))
-  (for ([r (in-list rows)])
+  (for ([ra (in-list atlas-rows)])
+    (define r (car ra))
     (define sr (hash-ref index (inherited-subject r) #f))
     (when sr
       (hash-update! by-species (species-row-canonical sr)
-                    (lambda (v) (cons (trait-jsexpr r sr ix) v))
+                    (lambda (v) (cons (trait-jsexpr r sr (cdr ra)) v))
                     '())))
-  (hasheq 'glossary (for/hasheq ([(v d) (in-hash glossary)]) (values v d))
+  (define assertions (make-hash))
+  (for ([h (in-list helds)])
+    (define sr (hash-ref index (held-subject h) #f))
+    (when sr
+      (hash-update! assertions (species-row-canonical sr)
+                    (lambda (v) (cons (held->jsexpr h) v))
+                    '())))
+  (define gj (glossary->jsexpr g))
+  ;; The old flat glossary is keyed by value alone, so two scalar traits that
+  ;; define one word differently cannot both be in it. Refuse rather than let
+  ;; hash order pick one; the page moves to glossary_by_trait before that matters.
+  (define flat
+    (for*/fold ([h (hasheq)]) ([(t td) (in-hash (hash-ref gj 'traits))]
+                               #:when (equal? "scalar" (hash-ref td 'kind))
+                               [(v d) (in-hash (hash-ref td 'values))])
+      (when (and (hash-has-key? h v) (not (equal? (hash-ref h v) d)))
+        (error 'taxon-reasoning
+               "glossary: two scalar traits define the value ~a differently, which the flat `glossary' key cannot hold"
+               v))
+      (hash-set h v d)))
+  (hasheq 'glossary flat
           'species (for/hasheq ([(k v) (in-hash by-species)])
-                     (values (string->symbol k) (reverse v)))))
+                     (values (string->symbol k) (reverse v)))
+          'glossary_by_trait gj
+          'assertions (for/hasheq ([(k v) (in-hash assertions)])
+                        (values (string->symbol k) (reverse v)))))
 
-;; One derived trait as published. `hosts' and `note' ride SEPARATELY as well as
-;; inside `explanation', so the site can lay them out rather than being handed one
-;; opaque paragraph; what the value MEANS is not here at all — it is in the
-;; top-level glossary, once, instead of repeated across a hundred species.
-(define (trait-jsexpr r sr ix)
-  (define a (hash-ref ix (list (inherited-source r) (inherited-trait r)) #f))
+;; One of the atlas's derived traits as published. `hosts' and `note' ride
+;; SEPARATELY as well as inside `explanation', so the site can lay them out rather
+;; than being handed one opaque paragraph; what the value MEANS is not here at all
+;; — it is in the top-level glossary, once, instead of repeated across a hundred
+;; species.
+(define (trait-jsexpr r sr a)
+  (define fields (tassertion-fields a))
+  (define hosts (hash-ref fields 'hosts #f))
+  (define note (hash-ref fields 'note #f))
   (define base
     (hasheq 'trait (symbol->string (inherited-trait r))
             'value (symbol->string (inherited-value r))
             'because (hasheq 'rank (symbol->string (inherited-source-rank r))
                              'taxon (inherited-source-name r))
-            'explanation (explanation-string r (species-row-scientific sr) ix)))
-  (let* ([h (if (and a (assertion-hosts a)) (hash-set base 'hosts (assertion-hosts a)) base)]
-         [h (if (and a (assertion-note a)) (hash-set h 'note (assertion-note a)) h)])
+            'explanation (explanation-string r (species-row-scientific sr) hosts note)))
+  (let* ([h (if hosts (hash-set base 'hosts hosts) base)]
+         [h (if note (hash-set h 'note note) h)])
     h))
 
 ;; --- Cross-check against Bee-Gap ----------------------------------------------------
@@ -445,9 +482,11 @@
       (define rows (read-lineages* parquet))
       (define taxa (lineages->taxonomy rows))
       (define index (species-index rows))
-      (define-values (glossary assertions) (read-fact-file facts))
-      (define unresolved (unresolved-assertions taxa assertions))
-      (define derived (inherited-traits (taxonomy->theory taxa assertions)))
+      (define-values (g files dir-report) (read-assertion-dir facts))
+      (define-values (helds derive-report) (derive-assertions taxa g files))
+      (define report (append dir-report derive-report))
+      (define atlas-rows (atlas-view* helds))
+      (define derived (map car atlas-rows))
       (define conflicts (trait-conflicts derived))
 
       (cond
@@ -469,7 +508,7 @@
          ;; The next build sees unchanged inputs and an existing output (presence
          ;; is all the cache checks, never content) and skips forever, with the
          ;; receipt permanently disagreeing with the file.
-         (define j (reasoning-jsexpr derived index assertions glossary))
+         (define j (reasoning-jsexpr atlas-rows helds index g))
          (define-values (agree gaps bad uncovered)
            (beegap-agreement derived index (beegap-nesting (path-of traits-artifact))))
          ;; the typed edges (st-an7): a post-pass over the closure's own output —
@@ -494,8 +533,9 @@
                                          (append risk-base risk-derived)
                                          display-of))
          (define note (string-append
-                       (summary (hash-count (hash-ref j 'species)) (length assertions)
-                                (length derived) agree gaps bad uncovered unresolved)
+                       (summary (hash-count (hash-ref j 'species))
+                                (for/sum ([f (in-list files)]) (length (source-file-assertions f)))
+                                (length files) (length helds) agree gaps bad uncovered report)
                        (deps-summary hosts forage)
                        (format "; at-risk: ~a strict fact(s) (~a base, ~a derived, ~a disputed)"
                                (+ (length risk-base) (length risk-derived))
@@ -526,10 +566,10 @@
           (length hosts) recorded ungrounded
           (length forage) (flag 'agrees) (flag 'no-value) (flag 'disputed)))
 
-(define (summary species assertions derived agree gaps bad uncovered unresolved)
+(define (summary species assertions sources helds agree gaps bad uncovered report)
   (string-append
-   (format "~a species characterized from ~a assertion(s) (~a derived facts incl. higher taxa)"
-           species assertions derived)
+   (format "~a species characterized by the atlas; ~a assertion(s) from ~a source(s) reach species ~a time(s)"
+           species assertions sources (length helds))
    (format "; vs Bee-Gap nesting: ~a agree, ~a gap(s) filled, ~a disagree"
            agree gaps (length bad))
    (if (pair? bad) (format " [~a]" (string-join (take bad (min 5 (length bad))) ", ")) "")
@@ -538,10 +578,10 @@
                (length uncovered)
                (string-join (take uncovered (min 5 (length uncovered))) ", "))
        "")
-   (if (pair? unresolved)
-       (format "; ~a assertion(s) matched no local taxon: ~a"
-               (length unresolved)
-               (string-join (map assertion-name unresolved) ", "))
+   ;; drafts' errors, names the atlas's file uses that join nothing, and
+   ;; corrections whose target moved: never a failure, never silent
+   (if (pair? report)
+       (format "; ~a report line(s): ~a" (length report) (string-join report "; "))
        "")))
 
 ;; the directory part of a path, as a path (racket/path's path-only returns #f
