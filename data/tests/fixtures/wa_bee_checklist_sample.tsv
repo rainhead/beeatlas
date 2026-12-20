@@ -1,9 +1,12 @@
-species	county
-Agapostemon angelicus	King
-Agapostemon angelicus	Chelan
-Agapostemon angelicus	Whitman
-Agapostemon texanus	Garfield
-Bombus insularis	King
-Apis mellifera	Whatcom
-Bombus vancouverensis	Stevens
-Bombus mixtus	King
+species	county	introduced
+Agapostemon angelicus	King	false
+Agapostemon angelicus	Chelan	false
+Agapostemon angelicus	Whitman	false
+Agapostemon texanus	Garfield	false
+Bombus insularis	King	false
+Apis mellifera	Whatcom	true
+Bombus vancouverensis	Stevens	false
+Bombus mixtus	King	false
+Agapostemon angelicus/texanus	Asotin	false
+Agapostemon angelicus/texanus	Benton	false
+Andrena chalybioides		false

@@ -532,15 +532,28 @@ def load_checklist(con: "duckdb.DuckDBPyConnection | None" = None) -> None:
 
         species_set: set[str] = set()
         species_counties: list[tuple[str, str]] = []
+        skipped_two_species: set[str] = set()
         with CHECKLIST_PATH.open(newline="") as f:
             reader = csv.DictReader(f, delimiter="\t")
             for row in reader:
                 sci = (row.get("species") or "").strip()
                 cty = (row.get("county") or "").strip()
-                if sci:
-                    species_set.add(sci)
-                    if cty:
-                        species_counties.append((sci, cty))
+                if not sci:
+                    continue
+                if "/" in sci:
+                    # An entry naming two possible species (the paper's 303a and
+                    # 441a): the authors do not say which one the records are of,
+                    # so neither species is on the checklist because of it.
+                    skipped_two_species.add(sci)
+                    continue
+                species_set.add(sci)
+                if cty:
+                    species_counties.append((sci, cty))
+
+        for name in sorted(skipped_two_species):
+            print(  # noqa: T201
+                f"checklist: skipped {name!r}, an entry naming two possible species"
+            )
 
         species_rows: list[tuple] = []
         for sci in sorted(species_set):

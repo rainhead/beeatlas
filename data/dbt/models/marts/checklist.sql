@@ -18,8 +18,18 @@
     options={'CODEC': "'SNAPPY'"}
 ) }}
 
--- Individual records joined to canonical species info (85% match by binomial)
-WITH matched_records AS (
+-- One row per accepted species. Two checklist names that resolve to the same accepted
+-- name would otherwise multiply the records that join to them.
+WITH checklist_species AS (
+    SELECT DISTINCT canonical_name, scientificName, genus, specific_epithet
+    FROM {{ ref('stg_checklist__species') }}
+),
+
+-- Individual records joined to canonical species info. A record's name is resolved to
+-- its accepted name first (Agapostemon texanus -> subtilior, Bombus californicus ->
+-- fervidus), because the staging model has rewritten the checklist's own names the
+-- same way. Joining on the raw names left those species with no records.
+matched_records AS (
     SELECT
         sp.canonical_name,
         sp.scientificName,
@@ -29,8 +39,10 @@ WITH matched_records AS (
         cr.year,
         cr.month
     FROM {{ source('checklist_data', 'checklist_records') }} cr
-    JOIN {{ ref('stg_checklist__species') }} sp
-        ON sp.scientificName = cr.scientificName
+    LEFT JOIN {{ ref('int_synonyms') }} syn
+        ON syn.synonym = lower(trim(cr.scientificName))
+    JOIN checklist_species sp
+        ON sp.canonical_name = COALESCE(syn.accepted_name, lower(trim(cr.scientificName)))
     WHERE cr.county IS NOT NULL AND cr.county != ''
 ),
 
@@ -47,7 +59,10 @@ unmatched_sc AS (
         NULL::BIGINT AS year,
         NULL::BIGINT AS month
     FROM {{ source('checklist_data', 'species_counties') }} sc
-    JOIN {{ ref('stg_checklist__species') }} sp USING (scientificName)
+    -- The checklist's own name: stg_checklist__species.scientificName is the accepted
+    -- name, which differs from sc.scientificName for a species listed under a synonym.
+    JOIN {{ ref('stg_checklist__species') }} sp
+        ON sp.checklist_name = sc.scientificName
     WHERE NOT EXISTS (
         SELECT 1 FROM matched_records mr
         WHERE mr.scientificName = sp.scientificName
