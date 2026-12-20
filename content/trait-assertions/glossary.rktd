@@ -1,0 +1,29 @@
+;; The glossary every trait assertion file in this directory shares (ADR 0049
+;; decision 3; the grammar is Stelis's taxon-assertions.rkt).
+;;
+;; Each trait is declared with its kind, and each value is defined once for the
+;; trait and property it belongs to, so the page says what a value means once,
+;; not in every assertion:
+;;
+;;   (trait name scalar (value "definition") …)
+;;   (trait name structured (property (value "definition") …) …)
+;;   (trait name months)                    ; a flight season: month ranges
+;;   (qualifier (name "definition") …)      ; e.g. the source's "?"
+;;   (region (name relation "definition") …)
+;;
+;; A region's relation to Washington is within, overlapping, adjacent or
+;; elsewhere. A source's term that fits no value here adds one in the same
+;; change; it is not filed under the nearest value, and the source's own wording
+;; stays in the assertion's `verbatim` field.
+;;
+;; An assertion whose value has no entry here fails the build, since a value with
+;; no definition would publish a bare word.
+
+(glossary
+
+ (trait nesting scalar
+   ;; Said once for every cuckoo lineage. HOW each lineage does it (invading a
+   ;; stocked cell, or taking over a colony) differs, so it is in each
+   ;; lineage's note in beeatlas.rktd, not here.
+   (cleptoparasitic
+     "A cleptoparasite — a \"cuckoo bee\" — builds no nest and gathers no pollen of its own: her young are raised on food that another bee gathered for its own offspring. Cuckoos are usually sparsely haired and wasp-like, having no need of a pollen-carrying brush.")))

@@ -33,6 +33,7 @@
          stelis/duckdb
          "beeatlas.rkt"
          stelis/taxon-inherit
+         stelis/taxon-assertions
          stelis/taxon-edges
          stelis/taxon-risk
          "taxon-derive.rkt")
@@ -42,13 +43,13 @@
 ;; (#f export-dir: all three sit at fixed paths, none is EXPORT_DIR-relative.)
 (define species-parquet (beeatlas-path 'species.parquet #f))
 (define traits-parquet (beeatlas-path 'species_traits.parquet #f))
-(define facts (beeatlas-path 'taxon-traits.rktd #f))
+(define facts (beeatlas-path 'trait-assertions #f))
 
 (define (usable?)
   (and (find-executable-path "duckdb")
        (file-exists? species-parquet)
        (file-exists? traits-parquet)
-       (file-exists? facts)))
+       (directory-exists? facts)))
 
 ;; The columns this code reads that a mart on disk doesn't carry, as
 ;; "mart.column" strings. An UNREADABLE mart reports nothing here, so it still
@@ -79,15 +80,17 @@
    (define rows (read-lineages species-parquet))
    (define taxa (lineages->taxonomy rows))
    (define index (species-index rows))
-   (define-values (glossary assertions) (read-fact-file facts))
-   (define derived (inherited-traits (taxonomy->theory taxa assertions)))
+   (define-values (g files dir-report) (read-assertion-dir facts))
+   (define-values (helds derive-report) (derive-assertions taxa g files))
+   (define atlas-rows (atlas-view* helds))
+   (define derived (map car atlas-rows))
 
    ;; --- the taxonomy read is sane ------------------------------------------------
    (check-true (> (length rows) 100) "the species mart yields lineages")
    (check-true (> (length taxa) (length rows))
                "folding lineages yields MORE nodes than species — the higher ranks")
-   (check-equal? (unresolved-assertions taxa assertions) '()
-                 "every checked-in assertion names a taxon that exists on this checklist")
+   (check-equal? (append dir-report derive-report) '()
+                 "every checked-in assertion names a taxon on this checklist, and nothing is left out as a draft")
 
    ;; The failure this guards against is specific and was hit live: the DuckDB CLI
    ;; renders SQL NULL as the text "NULL", so a subgenus-less species would arrive
@@ -158,7 +161,7 @@ would show as gaps swallowing the set")
        (delete-file empty-parquet)))
 
    ;; --- the published sentence ------------------------------------------------------
-   (define j (reasoning-jsexpr derived index assertions glossary))
+   (define j (reasoning-jsexpr atlas-rows helds index g))
    (define species-map (hash-ref j 'species))
    (check-equal? (hash-count species-map) (length species-facts)
                  "one entry per characterized species (each carries one trait here)")

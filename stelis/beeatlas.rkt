@@ -94,10 +94,11 @@
 ;; its address names the code that actually loaded. The engine modules it runs
 ;; (stelis/taxon-inherit and the rest) join that address through its requires
 ;; (rkt-imports.rkt follows stelis/<name>). The atlas's own trait assertions are
-;; content, beside places.toml (beeatlas ADR 0049).
+;; content, beside places.toml: one file per source plus a shared glossary, read
+;; as one directory (beeatlas ADR 0049, Stelis ADR 0021).
 (define-runtime-path taxon-seam-source "taxon-derive.rkt")
-(define taxon-traits-facts
-  (build-path BEEATLAS "content" "trait-assertions" "beeatlas.rktd"))
+(define trait-assertions-dir
+  (build-path BEEATLAS "content" "trait-assertions"))
 
 ;; --- Deterministic build clock (ADR 0004, st-3mi) ---------------------------
 ;; SOURCE_DATE_EPOCH: the one build-wide clock a task embeds instead of wall-
@@ -333,9 +334,9 @@
                              ;; the hand-authored collecting sites (st-eo0)
                              'places.toml (build-path BEEATLAS "content" "places.toml")
                              'notes-store.db notes-store-path
-                             ;; the atlas's own trait assertions (st-ozp, beeatlas
-                             ;; ADR 0049)
-                             'taxon-traits.rktd taxon-traits-facts))
+                             ;; the trait assertion files, one per source, and
+                             ;; their glossary (beeatlas ADR 0049)
+                             'trait-assertions trait-assertions-dir))
 
 ;; Where beeatlas's file/dir artifacts physically live — the resolver caching uses
 ;; to content-hash inputs and to place/verify outputs. #f for artifacts with no
@@ -512,7 +513,7 @@
 ;;     changed what the node does while leaving its recorded code-hashes untouched,
 ;;     so it cache-skipped on stale output. Same argument as the Python side's
 ;;     import scan — and the same fix.
-;;   data/taxon-traits.rktd  the FACTS — an input ARTIFACT, not code: curated
+;;   content/trait-assertions/  the FACTS — an input ARTIFACT, not code: curated
 ;;     data, so it belongs in the graph, shows up in --why, and is content-
 ;;     addressed like the marts it reasons over.
 ;; Editing the rules reports 'code-changed; editing the facts, 'input-changed.
@@ -824,7 +825,7 @@
    ;; Modelled as an ARTIFACT rather than folded into the node's `code' so that
    ;; a curator's edit reads as the data change it is: 'input-changed naming the
    ;; file, visible in --why, and part of the graph snapshot.
-   (make-artifact 'taxon-traits.rktd            'file #:provenance 'authoritative)
+   (make-artifact 'trait-assertions             'dir #:provenance 'authoritative)
    ;; …and what the reasoning publishes: per-species derived traits, each with
    ;; the proof of which ancestor carries it and a learner-facing sentence.
    (make-artifact 'species_reasoning.json       'file)
@@ -1366,12 +1367,12 @@
               ;; species_dependencies.json is the typed-edge sibling artifact
               ;; (keyed by depending species; species_reasoning stays
               ;; characterizations-only).
-              #:inputs '(species.parquet species_traits.parquet taxon-traits.rktd)
+              #:inputs '(species.parquet species_traits.parquet trait-assertions)
               #:outputs '(species_reasoning.json species_dependencies.json)
               #:invoke (derivation
                         "taxon-traits"
                         (make-taxon-reasoning 'species.parquet 'species_traits.parquet
-                                              'taxon-traits.rktd 'species_reasoning.json
+                                              'trait-assertions 'species_reasoning.json
                                               'species_dependencies.json)
                         (rkt-import-closure taxon-seam-source)))))
 
