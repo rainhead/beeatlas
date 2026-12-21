@@ -24,10 +24,11 @@ The operator page, `/build-log.html`, is the nightly's, sent from Hostess when
 `data/nightly.sh` exits, failed runs included. A run that fails before that script
 starts, in the wrapper or the container's entry script (reading the Machine's commit, the
 first `git fetch` or building the image), sends no page, so the one served is still
-the last run's; its failure is only in `log/nightly-<date>.log`. The Machine builds
-nothing of its own since notes moved into git
-([ADR 0051](../adr/0051-beeatlas-is-a-static-site.md)), so `/build-log-notes.html`,
-which described its note saves, is gone.
+the last run's; its failure is only in `log/nightly-<date>.log`. The Machine runs no
+Stelis build of its own since notes moved into git
+([ADR 0051](../adr/0051-beeatlas-is-a-static-site.md)); it still renders the site after
+a deploy ([fly-machine.md](fly-machine.md)). `/build-log-notes.html`, which described
+its note saves, is gone.
 
 ## What a run's last lines mean
 
