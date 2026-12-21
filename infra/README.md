@@ -18,7 +18,7 @@ Never `cdk destroy` and never touch, in a way that could replace them, the
 redirect CloudFront distribution, the `AuthoritativeBackupBucket` or the
 `PipelineBackupBucket` — the buckets hold the only offsite copies of production
 state. Additive, surgical edits (a new record, a new behavior) are fine; the
-`api.beeatlas.net` record was added exactly that way.
+`api.beeatlas.net` record was added, and later removed, exactly that way.
 
 ## Stacks
 
@@ -28,9 +28,9 @@ Two stacks (`bin/infra.ts`), account from `CDK_DEFAULT_ACCOUNT`:
   [`lib/global-stack.ts`](lib/global-stack.ts) — the `beeatlas.net` /
   `beeatlas.com` hosted zones and their DNS-validated certs.
 - **BeeAtlasStack** (`us-west-2`): [`lib/beeatlas-stack.ts`](lib/beeatlas-stack.ts)
-  — all the Route 53 records (beeatlas.net, www and api point at the Fly app), the
-  beeatlas.com redirect distribution, the pipeline IAM user, the notes-replica IAM
-  user, and the two backup buckets.
+  — all the Route 53 records (beeatlas.net and www point at the Fly app), the
+  beeatlas.com redirect distribution, the pipeline IAM users, and the two backup
+  buckets.
 
 ## Deploying
 

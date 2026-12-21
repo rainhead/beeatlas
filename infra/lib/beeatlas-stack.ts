@@ -117,9 +117,9 @@ function handler(event) {
     }
 
     // ── Pipeline IAM User (beeatlas-pipeline) ────────────────────────────
-    // Used by the Fly Machine's nightly and hourly notes snapshot (backup
-    // uploads only since st-vjd — the site-bucket and CloudFront-invalidation
-    // grants left with the serving infra). Access keys are managed outside CDK
+    // Used by the Fly Machine for backup uploads only: the site-bucket and
+    // CloudFront-invalidation grants left with the serving infra (st-vjd), and the
+    // hourly notes snapshot with notes (ADR 0051). Access keys are managed outside CDK
     // — create via console/CLI and set them on the Fly app as
     // AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (`fly secrets set`).
     const pipelineUser = new iam.User(this, 'PipelineUser', {
@@ -136,7 +136,7 @@ function handler(event) {
       removalPolicy: cdk.RemovalPolicy.RETAIN,
       versioned: true,
       lifecycleRules: [
-        // The hourly snapshots (backups/, data/backup_notes.py) expire after 180 days.
+        // The notes store's hourly snapshots (backups/) expire after 180 days.
         // Scoped to that prefix, which held every object when it was scoped
         // (2026-10-22), so the replica below is not expired with them.
         {
@@ -237,8 +237,8 @@ function handler(event) {
     // ── Hostess's pipeline user (beeatlas-hostess-pipeline) ──────────────
     // The nightly runs on Hostess (ADR 0046), which backs up the DuckDB and the
     // Stelis state. It gets the pipeline bucket ONLY. beeatlas-pipeline above can
-    // also read the authoritative backup bucket, which holds the notes store, and
-    // Hostess is meant never to hold that store. Same grants as the pipeline user
+    // also read the authoritative backup bucket, which holds the retired notes
+    // store's copies, and Hostess never needed them. Same grants as the pipeline user
     // on this bucket, and no DeleteObject. The access key is made outside CDK, as
     // for beeatlas-pipeline, and lives in Hostess's nightly.env.
     const hostessPipelineUser = new iam.User(this, 'HostessPipelineUser', {
