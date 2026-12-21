@@ -2,11 +2,11 @@
 # Hostess's half of the handoff (ADR 0046, beeatlas-uibw.4). Sends the build that passed
 # every gate on Hostess to a staging directory on the Fly Machine's volume, then checks
 # the copy there against the Machine's own checkout with the build receipt. A copy that
-# passes is one the Machine could serve, and render a note's pages over, without
+# passes is one the Machine could serve, and render a deploy over, without
 # building anything itself. Run by data/nightly.sh when SEND_TO_FLY_APP is set.
 #
 # What goes, under STAGING:
-#   export/          EXPORT_DIR: the data the site was built from, notes/ included
+#   export/          EXPORT_DIR: the data the site was built from
 #   site/            _site: the rendered site
 #   cache/beeatlas-build, cache/beeatlas-vite   the build receipt and Vite's manifest
 #   build-log.html   Stelis's page for this build

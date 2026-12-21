@@ -11,7 +11,7 @@
 #     fly ssh console -C 'setpriv --reuid=app --regid=app --init-groups bash /app/data/publish-code.sh'
 #
 # Steps:
-#   1. Take the SAME publish flock the nightly and the note-write path take
+#   1. Take the SAME publish flock the nightly's finishing step takes
 #      ($VAR_DIR/publish.lock) so publishes never interleave. Waits (with a
 #      note) rather than tempfailing — an interactive deploy queued behind
 #      the nightly is better than one silently skipped.
@@ -24,8 +24,8 @@
 #      here because $EXPORT_DIR exists (same gate as nightly step 4b).
 #   4. `pnpm run build` against $EXPORT_DIR (lib/build-data-dir.js resolves
 #      it ahead of public/data), then merge-swap (data/merge-swap.sh, the
-#      shared publish contract). SITE_ROOT absent is a FAILURE here, like
-#      the note path — a code deploy with nowhere to publish is an error.
+#      shared publish contract). SITE_ROOT absent is a FAILURE here — a code
+#      deploy with nowhere to publish is an error.
 #
 # NO stelis invocation, NO integration gate, NO baseline restore/snapshot:
 # those all belong to the data tier, which this path never touches.
@@ -76,10 +76,10 @@ fi
 
 mkdir -p "$VAR_DIR"
 
-# 1. Publish lock, shared with the nightly and the note-write path.
+# 1. Publish lock, shared with the nightly's finishing step.
 exec 200>"$VAR_DIR/publish.lock"
 if ! flock -n 200; then
-    echo "publish lock busy (nightly or note write in flight) — waiting..."
+    echo "publish lock busy (the nightly's finishing step in flight) — waiting..."
     flock 200
 fi
 
@@ -104,7 +104,7 @@ echo "sync done in $(_elapsed $_t0)"
 # 2b. Skip the render when it would reproduce the site already served (beeatlas-ky6d,
 # ADR 0045). A deploy re-rendered all ~1,700 pages even when it changed nothing a page
 # is built from, holding the publish lock for minutes on a Machine whose CPU credit the
-# restart had just reset, so a note saved meanwhile was left "publish pending".
+# restart had just reset, so a publish queued behind it waited that long.
 # --check-deploy passes only when every repo file a full build reads (`deploy`), the
 # data dir, the Vite manifest and _site's file list all match the last full build's
 # receipt. The receipt describes _site, not what is served, so also require the served

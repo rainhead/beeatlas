@@ -2,7 +2,7 @@
 /**
  * postbuild-data.mjs — publish the runtime data artifacts into _site/data.
  *
- * Runs near the end of `pnpm run build`, and in `build:content`. For each
+ * Runs near the end of `pnpm run build`. For each
  * runtime artifact (lib/runtime-artifacts.js) it content-hashes the source in
  * the build data dir (lib/build-data-dir.js), copies it to
  * _site/data/<basename>-<12-hex>.<ext>, and finally writes the SLIM
@@ -95,11 +95,10 @@ mkdirSync(outDir, { recursive: true });
  * the log — the only place the size that matters (what a reader actually downloads) is
  * visible, since the manifest and the filename both talk about the original.
  *
- * A COPY when the bytes already exist (stelis st-ljy). Compressing here is ~2.9 s, and
- * this script runs on `build:content` — the note-publish path, which reruns the site
- * build synchronously while an HTTP writer waits out a 300 s timeout (ADR 0017) — for a
- * database that changes once a night. Stelis's `precompress` node produces the siblings
- * when the DATA moves and leaves them in the data dir; this prefers them.
+ * A COPY when the bytes already exist (stelis st-ljy). Compressing here is ~2.9 s, for a
+ * database that changes once a night, and every deploy's render runs this script.
+ * Stelis's `precompress` node produces the siblings when the DATA moves and leaves them
+ * in the data dir; this prefers them.
  *
  * Compressing in-process stays the fallback, not a legacy path: a dev build, a
  * `npm run pull-published` docroot, and any artifact the graph does not name (taxon_pages

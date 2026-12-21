@@ -19,10 +19,9 @@ dirs=(
     "$root/var/export"      # EXPORT_DIR
     "$root/htdocs"          # SITE_ROOT: what Caddy serves
     "$root/basemap"         # the PMTiles archives, outside every publish path
-    "$root/notes"           # the authoritative notes store (NOTES_DB_PATH)
     "$root/cache"           # /app/.cache: the build receipt
     "$root/site"            # /app/_site: the rendered site before merge-swap
-    "$root/log"             # the schedule's and the deploy render's logs (fly/logged.sh)
+    "$root/log"             # the deploy render's logs (fly/logged.sh)
     "$root/caddy"           # CADDY_SNIPPETS: fly/caddy-redirects.sh's species redirects
 )
 for d in "${dirs[@]}"; do

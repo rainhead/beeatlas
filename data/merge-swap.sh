@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Merge-swap the built _site into the served root — THE publish contract,
-# shared by data/nightly.sh (the full nightly) and data/publish-notes.sh
-# (the st-nee note-write path). Order is load-bearing:
+# shared by data/nightly.sh (the nightly's own publish) and data/finish-publish.sh
+# (the Machine's finishing step for the build Hostess sends). Order is load-bearing:
 #   a. hashed assets + data first, NO --delete — a cached index.html may still
 #      reference last night's hashed names; age-pruned instead (new URLs each
 #      publish, so nothing stale is ever re-served under a current name).
@@ -35,7 +35,7 @@
 #
 # Exit 3 (distinct from any rsync failure) when SITE_ROOT does not exist —
 # callers decide whether that is a skip (nightly on a fresh host) or a
-# publish failure (a note write).
+# publish failure (the Machine's finishing step).
 
 set -euo pipefail
 
@@ -55,7 +55,7 @@ mkdir -p "$SITE_ROOT/data"
 # holds these bytes (a .br/.gz sibling holds a compression of them, perhaps made with
 # other settings, which decompresses to the same), and copying it again is pure cost:
 # postbuild-data rewrites every one with a fresh mtime, so `rsync -a` alone recopied
-# all ~66 MB on every note save (beeatlas-gcdo.2). --ignore-existing, below, copies
+# all ~66 MB on every publish (beeatlas-gcdo.2). --ignore-existing, below, copies
 # only names that are new. That is safe only while EVERY top-level entry but
 # manifest.json and the three stable-URL dirs is a content-named file, because
 # anything else (a file, or a new directory, which rsync would recurse into) would
@@ -85,7 +85,7 @@ rsync -a "$REPO_ROOT/_site/assets/" "$SITE_ROOT/assets/"
 # survive --ignore-existing, and the touch below would keep it. MERGE_SWAP_VERIFY=1
 # compares content instead, replacing any that differ; the nightly sets it, so damage
 # lasts a day at most. Not every publish: reading the live data cold took 2.4 s on the
-# Fly volume, nothing in a nightly but a quarter of what skipping saves a note save.
+# Fly volume, nothing in a nightly but a quarter of what skipping saves a deploy render.
 if [[ -n "${MERGE_SWAP_VERIFY:-}" ]]; then _data_mode=--checksum; else _data_mode=--ignore-existing; fi
 rsync -a "$_data_mode" --exclude='/manifest.json' --exclude='/feeds' \
     --exclude='/species-maps' --exclude='/place-maps' \
@@ -99,21 +99,20 @@ fi
 
 # These keep their URLs, so their names say nothing about their bytes, and every
 # build writes them with fresh mtimes. --checksum compares content instead, so only
-# what changed is copied: ~76 MB recopied per note save before, for the cost of
+# what changed is copied: ~76 MB recopied per publish before, for the cost of
 # reading both sides (0.04 s locally, warm; about 1 s on the Fly volume when cold).
 for _dir in feeds species-maps place-maps; do
     rsync -a --checksum --delete "$REPO_ROOT/_site/data/$_dir/" "$SITE_ROOT/data/$_dir/"
 done
-# /build-log.html is the Stelis operator page (stelis st-9rf) for the nightly, and
-# /build-log-notes.html the same page for the Machine's own builds, the note saves'
-# (ADR 0046) — both served from SITE_ROOT but written outside _site (data/nightly.sh's
-# trap, sent from Hostess; data/publish-notes.sh's), so the page rsync's --delete
-# would remove them without these excludes. NOTE this exclude list
+# /build-log.html is the Stelis operator page (stelis st-9rf) for the nightly. It is
+# served from SITE_ROOT but written outside _site (data/nightly.sh's trap, sent from
+# Hostess, ADR 0046), so the page rsync's --delete would remove it without this
+# exclude. NOTE this exclude list
 # is a hand-kept extent map of SITE_ROOT's other writers (stelis st-s8i's
 # lesson); anything else that writes into SITE_ROOT outside _site must be
 # added here or --delete reaps it on the next publish.
 rsync -a --delete --exclude='/assets' --exclude='/data' \
-    --exclude='/build-log.html' --exclude='/build-log-notes.html' \
+    --exclude='/build-log.html' \
     "$REPO_ROOT/_site/" "$SITE_ROOT/"
 find "$SITE_ROOT/assets" -type f -mtime +30 -delete
 find "$SITE_ROOT/data" -maxdepth 1 -type f -name '*-*.*' -mtime +30 -delete

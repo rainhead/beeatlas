@@ -25,8 +25,6 @@
 #                   (stelis st-az9), so a local run says, from the repo root
 #                   DB_PATH="$PWD/data/beeatlas.duckdb" pnpm run fetch-data
 #                   (absolute: this script runs stelis from STELIS_DIR)
-#   NOTES_DB_PATH   the authoritative notes store (default: stelis's; unset = harvest
-#                   sees no store — fine for data-only work, wrong for notes work)
 #   STELIS_REPORT_DIR  when set, the build writes its report there (stelis
 #                   --report-dir, st-3un): `build` holds `<number> <epoch>` and
 #                   `moved-keys` the target's moved keys; a missing file is the
@@ -63,9 +61,8 @@ fi
 # keyed artifact moved in the LAST recorded build, one per line on stdout (exit 1 =
 # no basis, rebuild in full). It lives here rather than in the caller so the query
 # runs with the SAME cwd and env as the build above — which is what makes it read
-# the state dir that build wrote. data/publish-notes.sh used it to scope the render
-# to the species whose notes moved (beeatlas-4oa); it now reads the same answer from
-# the build's report (STELIS_REPORT_DIR, below), so this stays for asking by hand.
+# the state dir that build wrote. Nothing in the repo calls it now; it stays for
+# asking by hand.
 if [[ "${1:-}" == "--moved-keys" ]]; then
     cd "$STELIS_DIR"
     exec env BEEATLAS_DIR="$REPO_ROOT" racket src/main.rkt --project "$STELIS_PROJECT" "$@"
@@ -73,16 +70,13 @@ fi
 
 mkdir -p "$EXPORT_DIR"
 
-# Optional args scope the build; no args = --all (every target). The st-nee
-# note-write path passes the scoped form:
-#   scripts/fetch-data.sh --from notes-harvest notes
+# Optional args scope the build; no args = --all (every target).
 if [[ $# -eq 0 ]]; then set -- --all; fi
 
 # Only a FULL run refreshes the data the site calls "the data" (the runtime artifacts
 # in lib/runtime-artifacts.js), so only a full run may advance the freshness stamp
-# below. A scoped run — notably publish-notes.sh's `--from notes-harvest notes` —
-# rebuilds notes, which are rendered into static pages and are not among those
-# artifacts, so it must leave the stamp alone.
+# below. A scoped run rebuilds only part of the graph, so it must leave the stamp
+# alone.
 _full_build=0
 if [[ "$1" == "--all" ]]; then _full_build=1; fi
 
@@ -106,7 +100,7 @@ env BEEATLAS_DIR="$REPO_ROOT" \
 # The site's "Data as of" clock (beeatlas-923). Written HERE, beside the artifacts it
 # describes, because this is the only step that refreshes them — the site build reads
 # it (scripts/postbuild-data.mjs) rather than stamping its own clock, so a code-only
-# deploy or a note publish inherits it untouched instead of claiming the data is fresh.
+# deploy inherits it untouched instead of claiming the data is fresh.
 #
 # `set -e` means we are only reachable when the build above exited 0. Stelis is
 # partial-success, so a failed task propagates non-zero here and the stamp stays put —

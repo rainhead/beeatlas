@@ -10,7 +10,7 @@
 # every push to main after (beeatlas-j65i).
 #
 # Why the lock. A deploy replaces the one Machine in place, which stops whatever it was
-# doing. A note publish, the finishing step of Hostess's nightly (data/finish-publish.sh)
+# doing. The finishing step of Hostess's nightly (data/finish-publish.sh)
 # and the post-deploy render serialize on the publish lock, $VAR_DIR/publish.lock; a
 # deployer from outside the Machine was not one of them. So `switch` takes that lock on
 # the Machine first, waiting out a running publish (LOCK_WAIT; it was sized for the

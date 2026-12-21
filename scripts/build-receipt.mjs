@@ -1,18 +1,17 @@
 #!/usr/bin/env node
 /**
- * build-receipt.mjs — the precondition for a SCOPED render (beeatlas-4oa).
+ * build-receipt.mjs — a record that `_site` is the complete output of a full build of
+ * the CURRENT inputs (beeatlas-4oa).
  *
  *   node scripts/build-receipt.mjs --write   # the last step of a full `pnpm run build`
- *   node scripts/build-receipt.mjs --check   # before a scoped render; exit 0 = allowed
+ *   node scripts/build-receipt.mjs --check   # does the receipt still describe the world? exit 0 = yes
  *   node scripts/build-receipt.mjs --check-deploy  # on a deploy; exit 0 = the site is current
  *   node scripts/build-receipt.mjs --invalidate  # after a FAILED publish; forces a full render next
  *
- * A scoped render writes a handful of species pages ADDITIVELY over whatever is
- * already in `_site` and publishes the lot. That is only sound if `_site` is the
- * complete output of a full build of the CURRENT inputs — otherwise the pages it
- * does NOT re-render are stale, or missing, and the publish ships them anyway.
- * Nothing about `_site` says so on its own, so a full build leaves a receipt and a
- * scoped render refuses unless the receipt still describes the world.
+ * Nothing about `_site` says on its own whether it is the whole output of a build of
+ * the current inputs, so a full build leaves a receipt. The Machine checks it before it
+ * installs the build Hostess sent (data/finish-publish.sh), so that a deploy that
+ * landed meanwhile is noticed, and before a deploy's render (--check-deploy).
  *
  * This is deliberately the same shape as Stelis's `prior-complete-build?` (st-243),
  * which gates its own partial rebuilds: a targeted run may only merge into a tree
@@ -30,27 +29,27 @@
  *             hashed asset URLs read from it; a manifest that moved without those
  *             pages being re-rendered means the site points at assets it no longer
  *             has.
- *   data    — (path, size, mtime) of the build data dir, EXCLUDING notes/. Notes
- *             are what a note publish is allowed to change; anything else moving
- *             means the data build produced new artifacts and every page is suspect.
- *             Stat, not content: occurrences.db is large, this runs on every note
- *             write, and a false mismatch costs one full build while a false match
- *             would publish stale pages. Cheap in the safe direction.
+ *   data    — (path, size, mtime) of the build data dir, EXCLUDING notes/ (an
+ *             older export may still hold one; the notes come from content/notes/
+ *             now). Anything else moving means the data build produced new artifacts
+ *             and every page is suspect. Stat, not content: occurrences.db is large,
+ *             and a false mismatch costs one full build while a false match would
+ *             publish stale pages. Cheap in the safe direction.
  *   site    — hash of the sorted list of _site's relative paths (paths only, not
- *             contents — the contents are exactly what a scoped render changes).
+ *             contents).
  *             This is the one that catches the nastiest case: `npm run build`
  *             empties _site via build:app and then FAILS, leaving a partial tree
  *             under a receipt whose input components all still match.
  *
  * A fifth, `deploy`, is written with the others and read only by --check-deploy
- * (beeatlas-ky6d, ADR 0045). A deploy asks a different question from a note save: not
- * "may I render a few pages over this tree?" but "would a full build of this image
- * produce the site already served?" A full build reads more than `render` covers: the
+ * (beeatlas-ky6d, ADR 0045). A deploy asks a different question from the staged build's
+ * check: not "does this tree match this checkout's inputs?" but "would a full build of
+ * this image produce the site already served?" A full build reads more than `render` covers: the
  * lockfile (so node_modules), public/, .nvmrc, the .env files and the bundle scripts.
  * So `deploy` hashes every file in the repo EXCEPT the paths in DEPLOY_IGNORE, which
  * cannot reach a page. Listing what to leave out, rather than what to include, means a
- * new file defaults to forcing a render, the safe direction. The note path keeps
- * ignoring `deploy`: a dependency bump does not make a scoped render unsound (see
+ * new file defaults to forcing a render, the safe direction. The staged build's check keeps
+ * ignoring `deploy`: a dependency bump does not make a tree unsound (see
  * RENDER_INPUTS), and a deploy that changes any of it renders in full anyway.
  *
  * The receipt fingerprints the inputs when it is written, at the end of the build, and
@@ -77,8 +76,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // or relative to the working directory.
 const SITE_DIR = process.env.BEEATLAS_SITE_DIR ? resolve(process.env.BEEATLAS_SITE_DIR) : join(ROOT, '_site');
 const CACHE_DIR = process.env.BEEATLAS_CACHE_DIR ? resolve(process.env.BEEATLAS_CACHE_DIR) : join(ROOT, '.cache');
-// Spelled out for the default: api/main.py deletes the receipt at that path itself, and
-// api/tests/test_notes_routes.py checks the two agree.
+// Spelled out for the default, so the path reads plainly.
 const RECEIPT = process.env.BEEATLAS_CACHE_DIR
   ? join(CACHE_DIR, 'beeatlas-build', 'receipt.json')
   : join(ROOT, '.cache', 'beeatlas-build', 'receipt.json');
@@ -94,24 +92,24 @@ const RECEIPT = process.env.BEEATLAS_CACHE_DIR
 // made without that step.
 //
 // pnpm-lock.yaml is deliberately NOT here, and the reason is the same one that
-// makes a src/ change acceptable to a scoped render: bumping a dependency does not
+// makes a src/ change acceptable to the staged build's check: bumping a dependency does not
 // touch _site until a build runs, and until then the manifest and the assets on disk
 // are the old ones and mutually CONSISTENT. Pages render against assets that exist.
-// That is stale-but-correct — a note publish is not a code deploy — and the nightly's
+// That is stale-but-correct — the staged build is not a code deploy — and the nightly's
 // full build is what deploys it.
 //
 // content/ is here because _data/photos.js renders from content/species-photos.toml.
 // It also makes the receipt cover every input `pnpm run validate` reads in the repo
 // and the data dir (that file, species.json and occurrences.db, and src/ and
-// tsconfig.json for tsc), which is why build:content can skip
-// validate: a matching receipt means those inputs are the ones the last full build
-// validated before it wrote the receipt (ADR 0017, amendment of 2026-10-24).
+// tsconfig.json for tsc), so a matching receipt means those inputs are the ones the
+// last full build validated before it wrote the receipt (ADR 0017, amendment of
+// 2026-10-24).
 const RENDER_INPUTS = [
   '_pages', '_layouts', '_includes', '_data', 'content', 'lib', 'src',
   'eleventy.config.js', 'vite.config.ts', 'vite.sw.config.ts', 'tsconfig.json',
   'scripts/postbuild-data.mjs', 'package.json',
   // The rules of the validations: a changed rule must run on the next publish, which only
-  // a full build does now that build:content skips validate.
+  // a full build does, since the receipt vouches for inputs that were validated.
   'scripts/validate-species.mjs', 'scripts/validate-db.mjs',
   // Outside src/, but src/ imports it, so tsc reads it.
   'scripts/sw-precache-globs.ts',
@@ -217,8 +215,7 @@ function deployDigest() {
   return h.digest('hex').slice(0, 16);
 }
 
-/** The receipt's components. `deploy` only when asked: the note path's --check, which a
- * writer waits on, has no use for it. */
+/** The receipt's components. `deploy` only when asked: --check has no use for it. */
 function fingerprint(withDeploy) {
   const dataDir = buildDataDir(ROOT);
   const siteDir = SITE_DIR;
@@ -226,7 +223,7 @@ function fingerprint(withDeploy) {
   const manifestPath = join(CACHE_DIR, relative('.cache', MANIFEST_PATH));
 
   const renderPaths = RENDER_INPUTS.flatMap(p => walk(join(ROOT, p), ROOT));
-  // notes/ is the one thing a note publish is ALLOWED to have changed.
+  // An older export may hold a notes/ dir; it is not a build input.
   const dataPaths = walk(dataDir, dataDir).filter(p => !p.startsWith('notes/') && p !== 'notes');
   const sitePaths = walk(siteDir, siteDir);
 
@@ -234,7 +231,6 @@ function fingerprint(withDeploy) {
     render: contentDigest(renderPaths, ROOT),
     vite: existsSync(manifestPath) ? sha(readFileSync(manifestPath)) : 'absent',
     data: statDigest(dataPaths, dataDir),
-    // paths only: their CONTENTS are what a scoped render legitimately rewrites.
     site: sha(sitePaths.join('\n')),
     siteFiles: sitePaths.length,
     ...(withDeploy ? { deploy: deployDigest() } : {}),
@@ -252,18 +248,10 @@ if (mode === '--write') {
 } else if (mode === '--invalidate') {
   // Force the NEXT publish down the full-render path.
   //
-  // This closes a hole the receipt alone cannot see. A publish harvests notes/ FIRST
-  // and renders second, and stelis records the harvest's per-key observation as it
-  // goes. If the run then dies before the render lands, that observation is spent:
-  // the next publish's harvest cache-skips, `--moved-keys` truthfully reports "no
-  // keys moved", and a zero-key scoped render publishes a site missing the note —
-  // while the author is told "live". notes/ is excluded from the data fingerprint by
-  // design (it is the one thing a note publish may change), so no component here
-  // notices.
-  //
-  // A full render reads the notes/ dir directly and therefore always heals it. So a
-  // failed publish invalidates the receipt and the next one rebuilds in full: one
-  // extra full build as the price of never silently dropping a note.
+  // A publish installs several trees one after another (data/finish-publish.sh), and a
+  // run that dies between them leaves trees that no component here can tell from a
+  // finished build. Withdrawing the receipt makes the next render a full one, from
+  // whatever the trees then hold.
   if (existsSync(RECEIPT)) {
     rmSync(RECEIPT);
     console.log(`build receipt invalidated → next publish renders in full (${relative(ROOT, RECEIPT)})`);

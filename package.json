@@ -30,7 +30,6 @@
     "build:app": "node scripts/build-app.mjs",
     "build:bundle": "vite build && node scripts/finish-bundle.mjs",
     "build:sw": "vite build -c vite.sw.config.ts",
-    "build:content": "node scripts/build-receipt.mjs --check && eleventy && node scripts/postbuild-data.mjs",
     "preview": "vite preview --outDir _site",
     "smoke": "node scripts/smoke-boot.mjs",
     "fetch-data": "bash scripts/fetch-data.sh",

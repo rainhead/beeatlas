@@ -1,4 +1,4 @@
-# Sourced by data/nightly.sh, data/publish-notes.sh and data/publish-code.sh: what
+# Sourced by data/nightly.sh and data/publish-code.sh: what
 # differs between the two places they run (beeatlas-h6mo).
 #
 #   a host checkout   Hostess: git clones of BeeAtlas and Stelis that the nightly's

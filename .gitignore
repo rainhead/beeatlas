@@ -176,17 +176,12 @@ data/_dem_cache/
 # lychee link-checker cache
 .lycheecache
 
-# Auth/write-layer secrets (client_secret, cookie-signing key) — never commit
-api/secrets.toml
+# Secrets files — never commit
 secrets.toml
 
-# Python bytecode cache (api/ is outside data/, whose own .gitignore covers this locally)
+# Python bytecode cache
 __pycache__/
 *.pyc
-data/notes-dev.db
-# SQLite WAL sidecars — the local api/ dev loop (api/README.md) runs in WAL mode
-data/notes-dev.db-shm
-data/notes-dev.db-wal
 
 # Beads / Dolt files (added by bd init)
 .dolt/

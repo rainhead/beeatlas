@@ -15,7 +15,7 @@ docker run --rm --tmpfs /data:uid=1000,gid=1000 --entrypoint bash "$image" -c '
 set -euo pipefail
 cd /app
 for d in raw ecdysis-zip geography-cache burke-cache cache site dbt-target dbt-logs \
-         checkout-files fly-home dlt notes var var/export; do mkdir -p "/data/$d"; done
+         checkout-files fly-home dlt var var/export; do mkdir -p "/data/$d"; done
 echo "--- stelis preflight"
 bash /opt/stelis/scripts/preflight.sh
 echo "--- the beeatlas graph loads"
@@ -31,7 +31,6 @@ print(\"duckdb\", duckdb.__version__, \"dlt\", dlt.__version__)
 echo "--- the CLIs"
 duckdb -c "LOAD sqlite_scanner; SELECT 1" > /dev/null
 flyctl version
-sqlite3 --version
 node --version; pnpm --version
 (cd data && pnpm exec mapshaper -v)
 echo "--- the links into /data"

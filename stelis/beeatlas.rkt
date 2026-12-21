@@ -40,7 +40,6 @@
          stelis/model
          stelis/exec
          stelis/relation-digest
-         stelis/notes-digest
          stelis/data-quality
          stelis/corrections-drift  ; make-corrections-drift-check (st-t4t)
          "taxon-derive.rkt"  ; make-taxon-reasoning (st-ozp)
@@ -58,8 +57,6 @@
          beeatlas-relation-tables
          beeatlas-resolve-relation
          beeatlas-resolve-relation-columns
-         beeatlas-resolve-store-keys
-         beeatlas-partial-tasks
          beeatlas-edge-verify-tasks
          beeatlas-source-date-epoch
          ;; exported for the drift check in beeatlas-contract-test.rkt (st-ljy):
@@ -154,7 +151,7 @@
         ;;
         ;; The pin is the whole reason this is a runtime rather than a bare
         ;; command. beeatlas pins node in .nvmrc and its own callers —
-        ;; data/nightly.sh and data/publish-notes.sh — establish it by sourcing nvm
+        ;; data/nightly.sh and data/publish-code.sh — establish it by sourcing nvm
         ;; and running `nvm use` before any npm call. Nothing about `npm` itself
         ;; carries the pin, so an engine that shelled out directly would build the
         ;; bundle under whatever node happened to be on PATH, which need not be the
@@ -282,12 +279,6 @@
 ;; EXPORT_DIR/species-maps/, places_maps EXPORT_DIR/place-maps/, feeds EXPORT_DIR/
 ;; feeds/. The directory name is the artifact name. Content-addressed as a whole by
 ;; an order-independent tree digest (tree-digest.rkt); SET completeness is st-tul.
-;; `notes' is the per-canonical_name notes SET (st-pd1): notes-harvest writes
-;; EXPORT_DIR/notes/<canonical_name>.json, one per approved species — the keyed
-;; unit a targeted rebuild touches, and since beeatlas-6x9 the TERMINAL notes
-;; artifact: _data/notes.js reads the dir directly (the notes.json roll-up and
-;; its notes-assemble task retired — the monolith's only consumer was that
-;; loader).
 ;; The 11ty render is NOT a Stelis task (ADR 0007 Amendment / Model Y, st-5em):
 ;; Stelis narrows to the DATA engine, and the site build (11ty/Vite) is
 ;; top-level, consuming these artifacts via `npm run fetch-data`. The `site`
@@ -298,22 +289,9 @@
 ;; names at publish (beeatlas ADR 0024). Still a 'dir for the same reason the others are
 ;; — a derived output SET with one producer, and the set is data-dependent because a
 ;; variant is only written when it clears a size threshold.
-(define export-dir-dirs '(species-maps place-maps feeds notes compressed))
+(define export-dir-dirs '(species-maps place-maps feeds compressed))
 
-;; The authoritative notes STORE (st-msn): the SQLite file notes-harvest reads
-;; read-only. A fixed absolute path OUTSIDE the beeatlas repo (D-15), from
-;; NOTES_DB_PATH — resolved the same way beeatlas does, and the subprocess inherits
-;; stelis's NOTES_DB_PATH unchanged, so both see the same file. Input-addressed by
-;; the roll-up of its per-key digests (notes-store-keys), NOT its file bytes: a
-;; long-running writer keeps committed rows in the SQLite -wal, freezing the main
-;; file's bytes at the last checkpoint (cache.rkt's build-env docstring has the
-;; full story). Absent (not mounted locally) it reads unresolvable, which only
-;; forces a conservative rerun.
-(define notes-store-path
-  (string->path (or (getenv "NOTES_DB_PATH") "/opt/beeatlas-store/notes.db")))
-
-;; raw/fetched/authoritative inputs at fixed paths (taxa under DATA; the notes
-;; store at its absolute NOTES_DB_PATH).
+;; raw/fetched/authoritative inputs at fixed paths (taxa under DATA).
 (define (seed-file name) (build-path DATA "dbt" "seeds" name))
 
 (define raw-file-paths (hash 'taxa.csv.gz    (build-path DATA "raw" "taxa.csv.gz")
@@ -333,7 +311,6 @@
                              'auto_synonyms.csv          (seed-file "auto_synonyms.csv")
                              ;; the hand-authored collecting sites (st-eo0)
                              'places.toml (build-path BEEATLAS "content" "places.toml")
-                             'notes-store.db notes-store-path
                              ;; the trait assertion files, one per source, and
                              ;; their glossary (beeatlas ADR 0049)
                              'trait-assertions trait-assertions-dir))
@@ -464,22 +441,6 @@
   (define tables (beeatlas-relation-tables artifact))
   (and tables (relation-columns beeatlas-db tables)))
 
-;; beeatlas-resolve-store-keys : symbol -> (or/c (listof (cons string string)) #f)
-;; The per-canonical_name observation (st-2k9) of the authoritative notes STORE —
-;; the build-env resolve-store-keys slot for beeatlas. Only notes-store.db is a
-;; keyed store here; every other 'file resolves to #f (no per-key layer). Read
-;; read-only from NOTES_DB_PATH; #f when the store isn't mounted (conservative).
-(define (beeatlas-resolve-store-keys artifact)
-  (and (eq? artifact 'notes-store.db)
-       (notes-store-keys notes-store-path)))
-
-;; beeatlas-partial-tasks : (listof symbol) — tasks whose exporter honors
-;; STELIS_REBUILD_KEYS, so the engine may run them as a PARTIAL rebuild (st-pd1).
-;; notes-harvest re-harvests only the canonical_names a note CRUD touched; every
-;; other task rebuilds whole. The engine still only goes partial when the task has
-;; an existing 'dir output and a real per-key delta on a keyed input.
-(define beeatlas-partial-tasks '(notes-harvest))
-
 ;; --- Edge verification coverage (st-qp7, st-8an) ------------------------------
 ;; Which tasks `--verify-edges' runs. Not every task can be verified this way: the
 ;; harness re-runs a task in an EXPORT_DIR seeded with ONLY its declared inputs, so
@@ -541,7 +502,7 @@
 
 ;; py: a uv/3.14 recipe that calls `module.fn()' the way run.py imports it.
 ;; The module's FILE is the recipe's code (st-top): its content joins the task's
-;; input address, so editing e.g. notes_harvest.py invalidates the cache the way
+;; input address, so editing e.g. places_maps.py invalidates the cache the way
 ;; editing its data would. The shared helpers a script imports are no longer
 ;; flattened into this code list (st-whi): each helper is a producerless 'code
 ;; ARTIFACT and the imports are EDGES — `py' registers its entry module here, the
@@ -753,22 +714,6 @@
    ;; pages.json is the compact sub-page sidecar written by the same invocation.
    (make-artifact 'collectors.events.json       'file)
    (make-artifact 'collector_event_pages.json   'file)
-   ;; the per-canonical_name notes SET (st-pd1): notes-harvest writes one
-   ;; EXPORT_DIR/notes/<name>.json per approved species — the KEYED unit a targeted
-   ;; rebuild touches (a note edit rebuilds only that species' file). DERIVED.
-   ;; keyed-by (st-243): an IDENTITY gate against the store keyset. The harvest
-   ;; does not filter beyond what notes-store-keys already scopes to (approved
-   ;; notes ⋈ users), so the merged dir a partial rebuild leaves behind must be
-   ;; EXACTLY one <canonical_name>.json per store key — a stale un-pruned file
-   ;; and a missed key both fail the gate, by name.
-   (make-artifact 'notes                        'dir
-                  #:keyed-by (store-keyed 'notes-store.db "{}.json"))
-   ;; the authoritative notes STORE — beeatlas's one piece of forward-only state on
-   ;; this graph (user-authored notes; regenerable only by migration, never by the
-   ;; build). It has NO producer here, so the graph structurally cannot rebuild it —
-   ;; which IS the forward-only guarantee. 'authoritative documents that; the flag
-   ;; is inert on an input (never output-snapshotted), so this is pure intent.
-   (make-artifact 'notes-store.db               'file #:provenance 'authoritative)
    ;; per-place SVG set (st-cly), verified as a data-dependent SET (st-tul): one
    ;; place-maps/<slug>.svg per places.json[].slug. SOUNDNESS is gated — every map
    ;; is a real place; the places with zero occurrences get no map (filtered), so
@@ -792,11 +737,11 @@
    ;; NOT a second copy of the data — the same bytes in the representation a client
    ;; actually downloads, which beeatlas ADR 0024 established and put in the publish
    ;; step. This node is the half that moves it off that path: `postbuild-data.mjs`
-   ;; runs on `build:content`, the NOTE-PUBLISH path, and rebuilds `_site/data`
-   ;; wholesale with no cache, so a note write spent ~2.9 s recompressing a 34 MB
+   ;; runs on every render and rebuilds `_site/data`
+   ;; wholesale with no cache, so a render spent ~2.9 s recompressing a 34 MB
    ;; database that changes once a night. Compression is a pure function of a
    ;; content-addressed input, which is the definition of an edge here, so early
-   ;; cutoff produces these when the DATA moves and not when a note does.
+   ;; cutoff produces these when the DATA moves and not on every render.
    ;;
    ;; A plain 'dir with no #:keyed-by: its members ARE the declared inputs' names
    ;; (plus a suffix), so a fan-out key would restate the input list rather than check
@@ -821,7 +766,7 @@
    ;; --- taxon reasoning (st-ozp) ---
    ;; The curated high-rank trait assertions. Hand-authored, no producer — the
    ;; graph structurally cannot rebuild it, which IS the forward-only guarantee
-   ;; (same argument as notes-store.db; here the forward-only store is git).
+   ;; (the forward-only store is git).
    ;; Modelled as an ARTIFACT rather than folded into the node's `code' so that
    ;; a curator's edit reads as the data change it is: 'input-changed naming the
    ;; file, visible in --why, and part of the graph snapshot.
@@ -1233,13 +1178,6 @@
                          occurrence_synonyms.csv)
               #:outputs '(collectors.events.json collector_event_pages.json)
               #:invoke (py "collectors_events_export" "export_collectors_events_step"))
-   ;; notes-harvest reads the authoritative notes store (make_engine, NOTES_DB_PATH)
-   ;; for approved notes AND collectors.json (byline resolution, D-11/D-12). Emits
-   ;; the per-species notes/ SET. PARTIAL-CAPABLE (st-pd1): honors STELIS_REBUILD_KEYS
-   ;; to re-harvest only the canonical_names a CRUD touched (beeatlas-partial-tasks).
-   (make-task 'notes-harvest 'transform
-              #:inputs '(collectors.json notes-store.db) #:outputs '(notes)
-              #:invoke (py "notes_harvest" "main"))
    ;; places_maps reads occurrences.parquet@export + the occurrence_places.parquet@
    ;; export bridge (grouping points per place_slug) and county GEOMETRY from the
    ;; geographies.us_counties db-relation — it never opens places.geojson, so the
@@ -1310,9 +1248,9 @@
    ;; dependency bump changes the emitted chunks (package-lock.json until st-3bv:
    ;; beeatlas went pnpm-only in its ADR 0038, and a required code file that does
    ;; not exist made this task rerun on every build), and the env files because Vite bakes VITE_*
-   ;; values INTO them — VITE_DATA_BASE_URL and VITE_NOTES_API_BASE_URL, which
-   ;; are the whole of it since beeatlas-q73 self-hosted the basemap and retired
-   ;; VITE_MAPBOX_TOKEN (beeatlas src/env.d.ts says so; a stale line survives in
+   ;; values INTO them — VITE_DATA_BASE_URL, which is the whole of it since
+   ;; beeatlas-q73 self-hosted the basemap and retired VITE_MAPBOX_TOKEN and the notes
+   ;; API's address went with the API (beeatlas src/env.d.ts says so; a stale line survives in
    ;; the local .env, which is what made it look current). Only a file's HASH is
    ;; recorded, never its content, so a secret never reaches the history or a log.
    ;;
@@ -1428,8 +1366,6 @@
                 #:path beeatlas-path
                 #:resolve-relation beeatlas-resolve-relation
                 #:resolve-relation-columns beeatlas-resolve-relation-columns
-                #:resolve-store-keys beeatlas-resolve-store-keys
-                #:partial-tasks beeatlas-partial-tasks
                 #:edge-verify-tasks beeatlas-edge-verify-tasks
                 #:source-date-epoch beeatlas-source-date-epoch
                 #:checkout (string->path BEEATLAS)

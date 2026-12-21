@@ -103,8 +103,8 @@ describe('a deploy renders in full', () => {
 
   // Vite bakes VITE_* variables from the environment into the bundle, ahead of .env.
   test.each([
-    ['is set', { VITE_NOTES_API_BASE_URL: 'https://api.example' }],
-    ['is set to the empty string', { VITE_NOTES_API_BASE_URL: '' }],
+    ['is set', { VITE_DATA_BASE_URL: 'https://data.example' }],
+    ['is set to the empty string', { VITE_DATA_BASE_URL: '' }],
   ])('when a VITE_* variable %s that was not', (_, env) => {
     expect(receipt('--check-deploy', env)).toBe(1);
     expect(receipt('--check', env)).toBe(0);
@@ -129,13 +129,13 @@ describe('a deploy renders in full', () => {
   });
 });
 
-test('a note save also re-renders in full after a seed the pages are built from changed', () => {
+test('the receipt check also fails after a seed the pages are built from changed', () => {
   put('data/dbt/seeds/occurrence_synonyms.csv', 'changed');
   expect(receipt('--check')).toBe(1);
 });
 
-describe('a note save still ignores what only a deploy reads', () => {
-  // A dependency bump does not make a scoped render unsound (build-receipt.mjs's
+describe('the receipt check still ignores what only a deploy reads', () => {
+  // A dependency bump does not change what the pages say (build-receipt.mjs's
   // RENDER_INPUTS note), and the deploy that brings it renders in full anyway.
   test.each(['pnpm-lock.yaml', 'public/pwa/icon.svg'])('%s', (rel) => {
     put(rel, 'changed');

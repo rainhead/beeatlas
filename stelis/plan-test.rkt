@@ -31,14 +31,14 @@
               (set 'dedup-candidates 'dedup-gate 'topology-postprocess
                    'species-export 'species-maps 'places-export 'taxon-presence-export
                    'collectors-export 'collectors-events-export
-                   'notes-harvest 'taxon-reasoning
+                   'taxon-reasoning
                    'places-maps 'feeds 'place-marts 'app-bundle 'precompress)
               "occurrences.db prunes the post-dbt export/render/gate tail")
 
 (check-equal? (length ordered) 26
               "26 tasks upstream of occurrences.db (+ the integrity gate st-0vz, + the correction drift gate st-t4t, + dem-elevation beeatlas-sn8, + inat-expert beeatlas-9sy, + plant-genus-families st-d64)")
-(check-equal? (+ (length ordered) (set-count pruned)) 42
-              "42 tasks total (+ taxon-reasoning st-ozp, + corrections-drift-gate st-t4t, + dem-elevation beeatlas-sn8, + taxon-presence-export beeatlas-0of.2, + app-bundle st-hdm, + precompress st-ljy, + inat-expert beeatlas-9sy, + plant-genus-families st-d64)")
+(check-equal? (+ (length ordered) (set-count pruned)) 41
+              "41 tasks total (+ taxon-reasoning st-ozp, + corrections-drift-gate st-t4t, + dem-elevation beeatlas-sn8, + taxon-presence-export beeatlas-0of.2, + app-bundle st-hdm, + precompress st-ljy, + inat-expert beeatlas-9sy, + plant-genus-families st-d64)")
 
 ;; 2. Target producer, the dbt hinge, and gates-via-token are all present.
 (for ([t (in-list '(generate-sqlite dbt-build taxa-download
@@ -281,27 +281,6 @@
       [e2 (beeatlas-source-date-epoch)])
   (check-true (regexp-match? #px"^[0-9]+$" e1) "build clock is a numeric epoch")
   (check-equal? e1 e2 "build clock is stable across calls (deterministic)"))
-
-;; 14. Notes provenance (st-msn, reshaped by beeatlas-6x9). notes-harvest emits
-;;     the DERIVED per-species notes/ dir — since the notes.json roll-up retired,
-;;     the TERMINAL notes artifact (reproducible from the store, cutoff-eligible)
-;;     — and reads the AUTHORITATIVE notes store: a producerless 'file leaf whose
-;;     forward-only-ness is structural (the graph has no way to rebuild it).
-(let ([notes  (hash-ref (graph-artifacts beeatlas-graph) 'notes)]
-      [store  (hash-ref (graph-artifacts beeatlas-graph) 'notes-store.db)]
-      [harvest (hash-ref (graph-tasks beeatlas-graph) 'notes-harvest)])
-  (check-false (hash-ref (graph-artifacts beeatlas-graph) 'notes.json #f)
-               "the notes.json roll-up is gone from the graph (beeatlas-6x9)")
-  (check-eq? (artifact-provenance notes) 'derived
-             "the notes/ dir is derived")
-  (check-eq? (artifact-kind notes) 'dir "the notes SET is a 'dir artifact")
-  (check-eq? (artifact-provenance store) 'authoritative
-             "the authoritative label lives on the input store")
-  (check-eq? (artifact-kind store) 'file "the store is a file input")
-  (check-false (producer-of beeatlas-graph 'notes-store.db)
-               "the store has no producer — forward-only by construction")
-  (check-true (and (memq 'notes-store.db (task-inputs harvest)) #t)
-              "notes-harvest declares the store as an input (edge no longer under-declared)"))
 
 ;; 15. Code-as-artifacts + import edges (st-whi). The shared helpers the py
 ;;     entries import are producerless 'code artifacts; a task consumes its

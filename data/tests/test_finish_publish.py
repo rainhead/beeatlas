@@ -3,10 +3,9 @@ ADR 0046, beeatlas-uibw.5).
 
 These run THE REAL SCRIPT and the real build receipt (scripts/build-receipt.mjs and the
 two lib files it imports), copied into a scratch checkout, against a scratch volume.
-data/publish-notes.sh is replaced by a stand-in that records what it was handed: the
-harvest, render and merge-swap it runs are covered where they live. What is pinned here
-is what this script owns: when it refuses, what it installs, which notes it keeps, and
-which species it asks to have re-rendered.
+data/merge-swap.sh is replaced by a stand-in that records what it was handed: the swap
+itself is covered in test_merge_swap.py. What is pinned here is what this script owns:
+when it refuses, what it installs, and what it hands to the merge-swap.
 """
 
 import fcntl
@@ -22,11 +21,11 @@ DATA = Path(__file__).resolve().parents[1]
 ROOT = DATA.parent
 
 STAND_IN = """#!/usr/bin/env bash
-# Records how it was called, as data/publish-notes.sh would be.
+# Records how it was called, as data/merge-swap.sh would be.
 python3 - "$CALLED" <<'PY'
 import json, os, sys
 json.dump({k: os.environ.get(k) for k in
-           ("PUBLISH_LOCK_HELD", "EXTRA_RENDER_KEYS", "PUBLISH_PATH", "HOME")},
+           ("BASE_DIR", "SITE_ROOT", "HOME")},
           open(sys.argv[1], "w"))
 PY
 exit "${STAND_IN_EXIT:-0}"
@@ -55,7 +54,7 @@ def machine(tmp_path):
               "data/finish-publish.sh"):
         (repo / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / f, repo / f)
-    write(repo / "data/publish-notes.sh", STAND_IN).chmod(0o755)
+    write(repo / "data/merge-swap.sh", STAND_IN).chmod(0o755)
     write(repo / "package.json", "{}")
     write(repo / "_pages/species.njk", "species page")
 
@@ -63,18 +62,12 @@ def machine(tmp_path):
     export = var / "export"
     # The live tree: last night's.
     write(export / "species.json", "last night")
-    write(export / "notes/agapostemon virescens.json", "same note")
-    write(export / "notes/bombus vosnesenskii.json", "saved during the build")
-    write(export / "notes/osmia lignaria.json", "first note, saved during the build")
     write(repo / "_site/index.html", "last night's page")
     write(repo / ".cache/beeatlas-vite/manifest.json", '{"old": true}')
 
-    # Hostess's build, with the copy of notes/ it took at the start of its run.
+    # Hostess's build, at the start of its run.
     staging = tmp_path / "staging"
     write(staging / "export/species.json", "tonight")
-    write(staging / "export/notes/agapostemon virescens.json", "same note")
-    write(staging / "export/notes/bombus vosnesenskii.json", "before the save")
-    write(staging / "export/notes/andrena fulva.json", "deleted during the build")
     write(staging / "site/index.html", "tonight's page")
     write(staging / "site/species/agapostemon-virescens.html", "a species page")
     write(staging / "cache/beeatlas-vite/manifest.json", '{"new": true}')
@@ -98,6 +91,10 @@ def machine(tmp_path):
             "env": env, "called": tmp_path / "called.json"}
 
 
+def called_with(m) -> dict:
+    return json.loads(m["called"].read_text())
+
+
 def finish(m, **env) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["bash", str(m["repo"] / "data/finish-publish.sh")],
@@ -109,7 +106,7 @@ def outcome(r: subprocess.CompletedProcess) -> str:
     return r.stdout.strip().splitlines()[-1]
 
 
-def test_it_installs_the_staged_build_and_keeps_the_machines_notes(machine):
+def test_it_installs_the_staged_build_and_hands_it_to_the_merge_swap(machine):
     r = finish(machine)
     assert r.returncode == 0, r.stdout + r.stderr
     assert outcome(r) == "finish-publish: published"
@@ -119,23 +116,9 @@ def test_it_installs_the_staged_build_and_keeps_the_machines_notes(machine):
     assert (repo / "_site/index.html").read_text() == "tonight's page"
     assert (repo / "_site/species/agapostemon-virescens.html").exists()
     assert json.loads((repo / ".cache/beeatlas-vite/manifest.json").read_text()) == {"new": True}
-    # notes/ is the Machine's, not the copy Hostess took.
-    assert sorted(p.name for p in (export / "notes").iterdir()) == [
-        "agapostemon virescens.json", "bombus vosnesenskii.json", "osmia lignaria.json"]
-    assert (export / "notes/bombus vosnesenskii.json").read_text() == "saved during the build"
-    # The installed tree is one a note save can render over.
+    assert called_with(machine)["SITE_ROOT"].endswith("/htdocs")
+    # The installed tree is one a deploy render can add to.
     assert receipt(repo, "--check", {"EXPORT_DIR": str(export)}).returncode == 0
-
-
-def test_it_asks_for_every_species_whose_notes_differ_from_hostesss_copy(machine):
-    """Changed, added and deleted during the build: Hostess's pages lack all three, and
-    the Machine's harvest had already seen them, so it would not move them again."""
-    assert finish(machine).returncode == 0
-    called = json.loads(machine["called"].read_text())
-    assert sorted(called["EXTRA_RENDER_KEYS"].splitlines()) == [
-        "andrena fulva", "bombus vosnesenskii", "osmia lignaria"]
-    assert called["PUBLISH_LOCK_HELD"] == "1"
-    assert called["PUBLISH_PATH"] == "nightly"
 
 
 def test_a_build_from_other_code_is_stale_and_changes_nothing(machine):
@@ -165,10 +148,11 @@ def test_nothing_staged_is_a_failure_not_stale(machine):
     assert (machine["export"] / "species.json").read_text() == "last night"
 
 
-def test_a_failed_publish_is_reported_as_failed(machine):
+def test_a_failed_merge_swap_is_reported_as_failed_and_withdraws_the_receipt(machine):
     r = finish(machine, STAND_IN_EXIT="1")
     assert r.returncode == 1
     assert outcome(r) == "finish-publish: failed"
+    assert receipt(machine["repo"], "--check", {"EXPORT_DIR": str(machine["export"])}).returncode != 0
 
 
 def test_a_check_that_fails_for_another_reason_is_a_failure_not_stale(machine):
@@ -181,9 +165,8 @@ def test_a_check_that_fails_for_another_reason_is_a_failure_not_stale(machine):
 
 
 def test_home_is_the_running_users_whatever_the_caller_passed(machine):
-    """Over Fly SSH, HOME is root's after setpriv; DuckDB then cannot find sqlite_scanner
-    and the harvest cannot read the notes store's keys (the first publish, 2026-11-03)."""
+    """Over Fly SSH, HOME is root's after setpriv, which the app user cannot read (the
+    first publish failed on it, 2026-11-03)."""
     import pwd
     assert finish(machine, HOME="/root").returncode == 0
-    called = json.loads(machine["called"].read_text())
-    assert called["HOME"] == pwd.getpwuid(os.getuid()).pw_dir
+    assert called_with(machine)["HOME"] == pwd.getpwuid(os.getuid()).pw_dir

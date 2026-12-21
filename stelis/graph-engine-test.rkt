@@ -45,13 +45,6 @@
                   (list->set (explanation-upstreams e))
                   (format "occurrences.db plan: one-hop blames (~a)" (explanation-task e)))))
 
-;; --- Rebuild policy: the declared partial tasks are expressible ---------------
-(check-not-exn (lambda () (check-partial-tasks beeatlas-graph beeatlas-partial-tasks))
-               "the authored graph is a shape partial rebuilds can express")
-(check-equal? (removal-policy beeatlas-graph 'notes-harvest 'notes-store.db)
-              '(prune . "{}.json")
-              "notes-harvest still prunes, with the template beeatlas.rkt declares")
-
 ;; --- Edge verification: which artifacts vary with the export dir --------------
 (check-true (export-dir-artifact? beeatlas-path 'occurrences.parquet@export)
             "@export mart copy is an EXPORT_DIR artifact")
