@@ -8,7 +8,7 @@
 //   +++
 //   species = "bombus vosnesenskii"     # the species' canonical_name, lower case
 //   author = "rainhead"                 # the author's iNaturalist login
-//   created = "2026-08-01T01:30:30"     # when it was written
+//   created = "2026-08-01T01:30:30"     # when it was written, UTC, no zone
 //   updated = "2026-09-02T10:00:00"     # optional: when it was last changed
 //   +++
 //
@@ -22,9 +22,13 @@
 // "@login" when the author has no collector page (the same resolution the old
 // notes harvest used; feedback_reuse_display_name_resolution).
 //
-// A note whose species is not in species.json fails the build, so that a typo
-// cannot quietly hide a note. When species.json is absent (`pnpm test` on a clean
-// checkout), that check is skipped.
+// Dates are UTC, written as YYYY-MM-DDTHH:MM:SS with optional fractions of a second
+// and no zone, as the notes store wrote them; in that one format, text order is time
+// order, which is how notes are sorted, newest first.
+//
+// A note whose species has no species page (not in species.json, or a genus row
+// there) fails the build, so that a typo cannot quietly hide a note. When
+// species.json is absent (`pnpm test` on a clean checkout), that check is skipped.
 //
 // Default-export ONLY: Eleventy 3 auto-unwraps the default export of a
 // _data/*.js file iff the module has no other named exports (same pitfall as
@@ -52,7 +56,11 @@ const collectors = new Map(
   (readJson(join(dataDir, 'collectors.json')) ?? []).map((c) => [c.login, c.display_name]),
 );
 const species = readJson(join(dataDir, 'species.json'));
-const knownSpecies = species ? new Set(species.map((s) => s.canonical_name)) : null;
+// The rows that get a species page: those with an epithet (_data/species.js's speciesList).
+const knownSpecies = species
+  ? new Set(species.filter((s) => s.specific_epithet !== null).map((s) => s.canonical_name))
+  : null;
+const DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$/;
 
 function byline(login) {
   const displayName = collectors.get(login);
@@ -65,7 +73,12 @@ function parse(path) {
   const text = readFileSync(path, 'utf8');
   const match = /^\+\+\+\r?\n([\s\S]*?)\r?\n\+\+\+\r?\n([\s\S]*)$/.exec(text);
   if (!match) throw new Error(`${path}: a note starts with TOML front matter between +++ lines`);
-  const front = TOML.parse(match[1]);
+  let front;
+  try {
+    front = TOML.parse(match[1]);
+  } catch (err) {
+    throw new Error(`${path}: front matter is not valid TOML: ${err.message}`);
+  }
   for (const field of ['species', 'author', 'created']) {
     if (typeof front[field] !== 'string' || front[field] === '') {
       throw new Error(`${path}: front matter needs ${field} as a string`);
@@ -74,8 +87,13 @@ function parse(path) {
   if (front.updated !== undefined && typeof front.updated !== 'string') {
     throw new Error(`${path}: updated, when given, is a string`);
   }
+  for (const field of ['created', 'updated']) {
+    if (front[field] !== undefined && !DATE.test(front[field])) {
+      throw new Error(`${path}: ${field} must be YYYY-MM-DDTHH:MM:SS in UTC, with no zone`);
+    }
+  }
   if (knownSpecies && !knownSpecies.has(front.species)) {
-    throw new Error(`${path}: species "${front.species}" is not in species.json`);
+    throw new Error(`${path}: "${front.species}" has no species page (not a species in species.json)`);
   }
   return {
     species: front.species,

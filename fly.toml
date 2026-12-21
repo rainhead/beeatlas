@@ -20,7 +20,9 @@
 app = "beeatlas"
 primary_region = "sjc"
 
-# fly/start.sh stops on SIGTERM, and a render that is running gets time to finish.
+# fly/start.sh stops Caddy on SIGTERM. A deploy render running then is cut off, and
+# the next boot renders again (fly/start.sh records the rendered commit only when a
+# render finishes).
 # 300 s is the most Fly allows.
 kill_signal = "SIGTERM"
 kill_timeout = 300

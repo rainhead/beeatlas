@@ -179,7 +179,9 @@ RUN pnpm install --frozen-lockfile
 # The base, plus what only the pipeline runs: the default dependency groups (dlt, dbt,
 # the ingests, and the integration gate's pytest), DuckDB's spatial extension for the
 # Python library, the pipeline's node tooling (mapshaper), flyctl for the calls to the
-# Machine, and tini. Everything the build writes lives under /data,
+# Machine, sqlite3 (Stelis's notes-digest test, still in the pinned engine, skips
+# without it, and the nightly's gate counts a skip as a failure), and tini.
+# Everything the build writes lives under /data,
 # which Hostess mounts from ~/beeatlas-nightly, laid out as the Machine's volume is.
 FROM base AS nightly
 USER root
@@ -188,7 +190,7 @@ USER root
 # libexpat1: the GDAL inside the rasterio and pyogrio wheels links against it, and
 # it is the one library any wheel or addon here finds missing (checked with ldd).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libexpat1 tini \
+ && apt-get install -y --no-install-recommends libexpat1 sqlite3 tini \
  && rm -rf /var/lib/apt/lists/*
 # flyctl, pinned in a file of the nightly's own so that the Machine's layers do not
 # move when it does. fetch.sh reads the downloads.tsv beside it. `flyctl version`

@@ -31,6 +31,7 @@ print(\"duckdb\", duckdb.__version__, \"dlt\", dlt.__version__)
 echo "--- the CLIs"
 duckdb -c "LOAD sqlite_scanner; SELECT 1" > /dev/null
 flyctl version
+sqlite3 --version
 node --version; pnpm --version
 (cd data && pnpm exec mapshaper -v)
 echo "--- the links into /data"
