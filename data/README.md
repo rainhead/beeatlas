@@ -72,10 +72,6 @@ things that nothing installs for you:
   `.venv`. The pipeline never downloads them; without `spatial`, `places-validation`
   fails and blocks dbt and everything after it. Install them once with the command the
   image uses (the `INSTALL spatial` line in [`fly/Dockerfile`](../fly/Dockerfile)).
-- **A notes store**, named by `NOTES_DB_PATH`. Unset, Stelis looks for
-  `/opt/beeatlas-store/notes.db` and `notes-harvest` fails. An empty one will do: make it
-  with the `alembic ... upgrade head` command in [`api/README.md`](../api/README.md) and
-  export `NOTES_DB_PATH`.
 - **Stelis's Racket packages, and the engine linked as the `stelis` collection.** The
   graph Stelis builds is this repo's [`stelis/beeatlas.rkt`](../stelis/beeatlas.rkt), which
   requires the engine as `stelis/model` and the rest, so the collection must name the same

@@ -1,7 +1,7 @@
 # 0051 — BeeAtlas is a static site: notes live in git, and Cloudflare R2 serves what Hostess builds
 
 Date: 2026-12-20
-Status: Proposed
+Status: Accepted (2026-12-21). Stage 1 built in `beeatlas-7sll.1`; Stage 2 not started.
 Would supersede [0013](0013-event-driven-incremental-notes-publish.md),
 [0017](0017-scoped-note-render.md), [0018](0018-coalescing-publish-queue.md),
 [0027](0027-identity-survives-going-offline.md), [0042](0042-beeatlas-moves-to-fly-as-one-stateful-machine.md)

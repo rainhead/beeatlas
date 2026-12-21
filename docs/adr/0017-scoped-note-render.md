@@ -1,6 +1,6 @@
 # ADR 0017: A note publish renders the species it touched, over a receipted full build
 
-**Status:** Accepted (implemented 2026-07-31; issue beeatlas-4oa, epic beeatlas-0gx)
+**Status:** Superseded by [0051](0051-beeatlas-is-a-static-site.md) (2026-12-21): notes are files in git, and nothing renders a subset of the site any more. Was: Accepted (implemented 2026-07-31; issue beeatlas-4oa, epic beeatlas-0gx)
 
 ---
 

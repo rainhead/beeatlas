@@ -229,9 +229,7 @@ profile.
 Four of those are the ADR 0029 surface boundary, added when the app moved to `/`
 (beeatlas-3xx). Two run online — a species page must be served as ITSELF, and it
 must come from the network rather than the worker (`fromServiceWorker() === false`,
-i.e. no route matched). The second is what protects note writing: `bee-notes.ts`
-reloads after a live publish and that reload IS how an author sees their own note,
-so any route in front of it returns the pre-write copy. Two run offline — the app
+i.e. no route matched), because ADR 0029 keeps those pages out of the worker. Two run offline — the app
 shell must boot at `/`, and an offline species navigation must NOT be answered with
 the map. Override the read-path target with `--read-url=` if that species page ever
 goes away.

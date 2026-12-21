@@ -1,6 +1,6 @@
 # ADR 0018: Concurrent note writes share a build instead of queueing one each
 
-**Status:** Accepted (implemented 2026-07-31; issue beeatlas-3nz, epic beeatlas-0gx)
+**Status:** Superseded by [0051](0051-beeatlas-is-a-static-site.md) (2026-12-21): there are no note writes to queue. Was: Accepted (implemented 2026-07-31; issue beeatlas-3nz, epic beeatlas-0gx)
 
 ---
 
