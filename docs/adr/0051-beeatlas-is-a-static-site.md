@@ -55,7 +55,9 @@ cannot quietly hide a note. That failure stops the night's publish, data include
 who edits rarely, a loud failure is better than a missing note, and a local `pnpm run dev` against
 current data shows it before merging.
 
-The species page keeps the notes section it renders today; the `<bee-notes>` element that offered
+The species page keeps the notes section it renders today, headed "Notes" instead of "Community
+notes": that name described notes by who writes them (CONTEXT.md), and with one author and no way
+to contribute it no longer fits (Peter, 2026-12-20). The `<bee-notes>` element that offered
 editing goes. Notes leave the Stelis graph: they are a page input, read by Eleventy the way
 `content/species-photos.toml` is, and `content/` is already an input of the build receipt.
 
@@ -202,7 +204,7 @@ Two stages, each shipped and left to run before the next. The first works on Fly
 7. Remove `api.beeatlas.net`'s records, including its `_acme-challenge` record, and the
    `NotesReplicaWriter` user from the CDK stack, and the API's Fly secrets. Peter deletes the
    iNaturalist OAuth application.
-8. Update PRODUCT.md, CONTEXT.md (roles, community note), CLAUDE.md and the runbooks, and mark the
+8. Update PRODUCT.md, CONTEXT.md (roles; "community note" becomes "note"), CLAUDE.md and the runbooks, and mark the
    superseded ADRs.
 
 
@@ -266,11 +268,6 @@ Two stages, each shipped and left to run before the next. The first works on Fly
   control. The serving matrix checks them, and runs after every change to the zone's settings.
 - The origin stays `https://beeatlas.net`, so installed apps keep their service worker, Cache
   Storage and offline basemap across the move.
-
-## Decisions left to make
-
-- **What the notes section is called.** "Community notes" names notes by who writes them
-  (CONTEXT.md); with one author and no way to contribute, "Notes" may read better.
 
 ## Rejected alternatives
 
