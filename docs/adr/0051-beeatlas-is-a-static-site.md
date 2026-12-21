@@ -131,6 +131,12 @@ old code over today's data.
 
 ### The upload keeps `merge-swap.sh`'s guarantees in object storage
 
+**One publish at a time.** The nightly and the hand-run code publish both take Hostess's
+`publish.lock`, as `data/nightly.sh` and `data/publish-code.sh` do today, before the first upload,
+and hold it until the last deletion. A publish that cannot take the lock waits; none uploads
+without it. Everything below assumes it: two publishes that interleave would mix the pages of two
+builds, and one could delete a page the other's `index.html` links to.
+
 **Order.** Hashed files first (`assets/` and the hashed files in `data/`), then pages and other
 files at stable URLs, then `index.html`, then `data/manifest.json`, and `sw.js` last. `sw.js` is a
 manifest too: it lists `/index.html`, the fonts, sprites and MapLibre's worker by revision, and
