@@ -1,7 +1,5 @@
-// Phase 179 Plan 03 — Task 1 loader contract tests.
-// Asserts _data/notes.js exports a Record<canonical_name, Note[]> and
-// tolerates absence of public/data/notes.json (exact mirror of
-// src/tests/data-species_hosts.test.ts).
+// Loader contract tests for _data/notes.js, which reads the notes in content/notes/
+// (ADR 0051) and exports a Record<canonical_name, Note[]>.
 
 import { describe, test, expect } from 'vitest';
 // @ts-expect-error -- _data/*.js is plain ESM consumed by Eleventy; no .d.ts
@@ -15,18 +13,15 @@ describe('_data/notes.js', () => {
     expect(Array.isArray(notes)).toBe(false);
   });
 
-  test('absence-tolerant: module imports without throwing even when JSON is absent', () => {
-    // If we reach this line, the import above succeeded — proof the loader does not
-    // throw when public/data/notes.json is absent (clean checkout / local dev,
-    // pre-first-nightly-harvest).
-    expect(true).toBe(true);
+  test('reads the committed notes', () => {
+    expect(Object.keys(notes).length).toBeGreaterThan(0);
   });
 
   test('each entry value is an array of Note objects (D-13 shape)', () => {
     for (const [canonicalName, entries] of Object.entries(notes as Record<string, any>)) {
       expect(Array.isArray(entries), `${canonicalName}: value must be an array`).toBe(true);
       for (const note of entries as any[]) {
-        expect(typeof note.id, `${canonicalName}: note.id must be number`).toBe('number');
+        expect(typeof note.id, `${canonicalName}: note.id must be string`).toBe('string');
         expect(typeof note.html, `${canonicalName}: note.html must be string`).toBe('string');
         expect(typeof note.created, `${canonicalName}: note.created must be string`).toBe('string');
         expect(typeof note.updated, `${canonicalName}: note.updated must be string`).toBe('string');

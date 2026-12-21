@@ -44,6 +44,7 @@
     "acorn": "^8.19.0",
     "glob": "15.0.0",
     "happy-dom": "^21.0.4",
+    "markdown-it": "^14.3.3",
     "playwright": "^1.65.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
