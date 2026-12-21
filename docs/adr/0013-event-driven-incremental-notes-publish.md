@@ -4,7 +4,7 @@
 [stelis ADR 0007 — serve from the build host](https://github.com/rainhead/stelis/blob/main/docs/adr/0007-serve-from-build-host.md).
 The goal itself was retired on 2026-12-21 by [0051](0051-beeatlas-is-a-static-site.md), which moved notes into git.
 
-The GOAL — a community note live to everyone in seconds — stands and is now
+Until then, the GOAL — a community note live to everyone in seconds — stood and was
 delivered, but by the opposite mechanism. This ADR's three async layers (Layer 0
 `/api/notes` live-fetch, Layer 1 debounced-worker → S3 publish, Layer 2 targeted
 rebake + scoped CloudFront invalidation) are all retired: beeatlas.net now serves

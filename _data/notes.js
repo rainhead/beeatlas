@@ -62,6 +62,14 @@ const knownSpecies = species
   : null;
 const DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$/;
 
+// The format, and a real moment: JavaScript rolls 2026-02-30 over into March, so a
+// date that does not exist reads back differently.
+function isDate(value) {
+  if (!DATE.test(value)) return false;
+  const moment = new Date(`${value.slice(0, 19)}Z`);
+  return !Number.isNaN(moment.getTime()) && moment.toISOString().slice(0, 19) === value.slice(0, 19);
+}
+
 function byline(login) {
   const displayName = collectors.get(login);
   return displayName
@@ -88,7 +96,7 @@ function parse(path) {
     throw new Error(`${path}: updated, when given, is a string`);
   }
   for (const field of ['created', 'updated']) {
-    if (front[field] !== undefined && !DATE.test(front[field])) {
+    if (front[field] !== undefined && !isDate(front[field])) {
       throw new Error(`${path}: ${field} must be YYYY-MM-DDTHH:MM:SS in UTC, with no zone`);
     }
   }
