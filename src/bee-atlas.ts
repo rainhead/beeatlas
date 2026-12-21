@@ -18,7 +18,7 @@ import { buildSearchIndex, rankCandidates, rollUpTaxonCounts, EMPTY_INDEX,
          type SearchIndex, type SearchCandidate } from './search.ts';
 import type { CachePrimeProgressDetail, CacheStateChangedDetail } from './prime-orchestrator.ts';
 import { loadBuildId, loadFreshnessLabel, resolveDataUrl } from './manifest.ts';
-import { fetchWhoami, loadLastKnownIdentity, signOut, startSignIn, type AuthState } from './auth-client.ts';
+import { eraseLegacySignInRecords } from './legacy-sign-in.ts';
 import { loadBasemapManifest } from './basemap-cache.ts';
 import { openDiagnostics } from './diagnostics.ts';
 import {
@@ -32,8 +32,6 @@ import type { SearchStatus } from './bee-header.ts';
 import './bee-pane.ts';
 import './bee-map.ts';
 
-/** See connectedCallback: long enough for navigator.onLine to be trustworthy. */
-const WHOAMI_DELAY_MS = 1200;
 
 const DEFAULT_LON = -120.5;
 const DEFAULT_LAT = 47.5;
@@ -302,16 +300,10 @@ export class BeeAtlas extends LitElement {
   // is an opt-in download rather than something primed automatically.
   @state() private _basemapState: BasemapOfflineState | null = null;
   @state() private _basemapProgress: { received: number; total: number } | null = null;
-  private _whoamiTimer: number | null = null;
   // true when beforeinstallprompt was captured and app is not yet standalone.
   @state() private _installable: boolean = false;
   // true on iOS Safari (not standalone); computed once at construction time.
   @state() private _iosInstructable: boolean = isIosSafari() && !isStandalone();
-  // 178-07 gap fix: server-derived identity for the map-page <bee-header>, fetched by
-  // this component (the state owner — bee-header stays a pure presenter). Mirrors the
-  // controller in src/entries/bee-header.ts, which wires every non-map page.
-  @state() private _authState: AuthState | null = null;
-
   // LOC-02: location state owned by bee-atlas (pure-presenter invariant — bee-map only emits)
   @state() private _userLocation: { lat: number; lon: number; accuracy: number } | null = null;
   // LOC-03: set true on geolocation error; drives the app-level denial banner
@@ -655,7 +647,6 @@ bee-map {
         .updateAvailable=${this._updateAvailable}
         .installable=${this._installable}
         .iosInstructable=${this._iosInstructable}
-        .authState=${this._authState}
         .searchEnabled=${true}
         .cacheIsEphemeral=${this._cacheIsEphemeral}
         .searchStatus=${this._searchStatus}
@@ -946,34 +937,11 @@ bee-map {
     window.addEventListener('focus', this._refreshFreshness);
     // close the relocated region menu on outside click.
     document.addEventListener('click', this._onDocumentClick);
-    // beeatlas-1dc: seed the header from the last identity the server confirmed
-    // on this device. Synchronous, network-free, and immediate — which is what
-    // makes an offline cold start show who you are at all, since the deferred
-    // check below is cancelled outright by the 'offline' event.
-    const known = loadLastKnownIdentity();
-    if (known.authenticated) this._authState = known;
-
-    // 178-07 gap fix: fetch whoami for the map-page header. fetchWhoami() never
-    // throws — it resolves to that same last-known identity on any network
-    // error — so this never blocks or delays map init (mirrors
-    // src/entries/bee-header.ts).
-    //
-    // DEFERRED, because at page-init `navigator.onLine` is not yet trustworthy:
-    // on a real iPhone in airplane mode it still read true at 110 ms and only
-    // flipped to false later, so fetchWhoami's own offline guard fired too early
-    // to help and the request went out anyway — and on iOS a failed request in an
-    // installed app raises the system "Turn On Wi-Fi" modal over the map. A
-    // second of delay costs an identity chip appearing slightly late; it buys not
-    // interrupting someone in the field. The 'online' handler re-runs it.
-    this._whoamiTimer = window.setTimeout(() => {
-      void fetchWhoami().then((state) => { this._authState = state; });
-    }, WHOAMI_DELAY_MS);
-    this.addEventListener('sign-in', this._onSignIn);
-    this.addEventListener('sign-out', this._onSignOut);
+    // Devices that ran an older build still hold the records sign-in left behind.
+    eraseLegacySignInRecords();
   }
 
   disconnectedCallback() {
-    if (this._whoamiTimer !== null) { clearTimeout(this._whoamiTimer); this._whoamiTimer = null; }
     super.disconnectedCallback();
     window.removeEventListener('popstate', this._onPopState);
     window.removeEventListener('online', this._onOnline);
@@ -994,8 +962,6 @@ bee-map {
     this._standaloneQuery.removeEventListener('change', this._onStandaloneChange);
     window.removeEventListener('focus', this._refreshFreshness);
     document.removeEventListener('click', this._onDocumentClick);
-    this.removeEventListener('sign-in', this._onSignIn);
-    this.removeEventListener('sign-out', this._onSignOut);
   }
 
   // --- Filter query ---
@@ -1657,25 +1623,15 @@ bee-map {
     }
   }
 
-  // Re-check identity on reconnect: the last-known identity the header is
-  // showing is unverified until the server confirms it, and only reconnecting
-  // can. This is the field flow, not an edge case — the app is opened with no
-  // signal and gets connectivity later. Also refresh the offline-maps row,
-  // which is likewise unanswerable offline.
+  // On reconnect, refresh the freshness label and the offline-maps row, neither
+  // of which can be answered offline.
   private _onOnline = () => {
     this._offline = false;
     void this._refreshFreshness();
-    void fetchWhoami().then((state) => { this._authState = state; });
     this._refreshBasemapState();
   };
   private _onOffline = () => {
     this._offline = true;
-    // Cancel the pending identity check rather than letting it race the platform.
-    // WHOAMI_DELAY_MS is a guess at how long navigator.onLine takes to become
-    // trustworthy; this 'offline' event is the platform telling us directly, so
-    // whichever arrives first, the doomed request is not sent. Identity is
-    // re-fetched on 'online', so nothing is lost by skipping it.
-    if (this._whoamiTimer !== null) { clearTimeout(this._whoamiTimer); this._whoamiTimer = null; }
   };
 
   // --- Phase 150 cache state handlers ---
@@ -1770,22 +1726,6 @@ bee-map {
       // which persists and survives the 7-day cap. The caveat retires with it.
       this._cacheIsEphemeral = false;
     }
-  };
-
-  // --- 178-07 gap fix: map-page auth wiring (mirrors src/entries/bee-header.ts) ---
-
-  // sign-in: upward CustomEvent from <bee-header> when the "Sign in with
-  // iNaturalist" button is clicked. No fetch/mutation here — startSignIn()
-  // navigates the browser away.
-  private _onSignIn = () => {
-    startSignIn(window.location.href);
-  };
-
-  // sign-out: upward CustomEvent from <bee-header> when the "Sign out" button
-  // is clicked. Calls auth-client's signOut() then re-fetches whoami so the
-  // header re-renders as anonymous.
-  private _onSignOut = () => {
-    void signOut().then(() => fetchWhoami()).then((state) => { this._authState = state; });
   };
 
   private _onPopoverToggle = async (e: Event) => {

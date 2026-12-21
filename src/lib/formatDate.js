@@ -1,8 +1,7 @@
 // Single source of truth for the human-readable note timestamp format
 // ("Jul 4, 2026"). Used by Eleventy templates (registered as the
-// `formatDate` filter in eleventy.config.js) and imported verbatim by the
-// bee-notes island (src/bee-notes.ts, Phase 179-05) so baked and live
-// timestamps never visually diverge (179-UI-SPEC.md "Timestamp format").
+// `formatDate` filter in eleventy.config.js) and importable by client-side
+// code, so a date reads the same wherever it appears.
 //
 //   formatDate('2026-07-04T17:31:14.339Z') -> 'Jul 4, 2026'
 //   formatDate('2026-01-09')               -> 'Jan 9, 2026'

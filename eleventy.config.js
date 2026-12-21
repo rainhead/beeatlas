@@ -59,9 +59,9 @@ export default async function (eleventyConfig) {
   //   {{ count | quantify("genus", "genera") }}
   eleventyConfig.addFilter("quantify", quantify);
 
-  // Renders an ISO timestamp as "Jul 4, 2026" — shared verbatim with the
-  // bee-notes island (src/lib/formatDate.js) so baked and live note
-  // timestamps never diverge (Phase 179).
+  // Renders an ISO timestamp as "Jul 4, 2026" — the same formatter the
+  // client code imports from src/lib/formatDate.js, so a date reads the same
+  // wherever it appears.
   eleventyConfig.addFilter("formatDate", formatDate);
 
   // {% viteAssets "src/entries/taxon-page.ts" %} — the tags for one Vite entry.

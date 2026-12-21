@@ -35,7 +35,7 @@ vi.mock('maplibre-gl', async () => (await import('./helpers/maplibre-mock.ts')).
 
 vi.mock('maplibre-gl/dist/maplibre-gl.css?raw', () => ({ default: '' }));
 
-// A mounted <bee-atlas> fires background fetches (whoami, the places_meta name
+// A mounted <bee-atlas> fires background fetches (the places_meta name
 // map, …) whose failures every caller swallows; without a stub they open real
 // sockets against happy-dom's origin and the connection errors (AggregateError
 // ECONNREFUSED) spray the logs of green runs (beeatlas-556). A 404 keeps each
