@@ -12,4 +12,3 @@ import '../styles/taxon-pages.css';
 import '../bee-header.ts';
 import '../species/seasonality-viz.ts';
 import '../species/photo-gallery.ts';
-import '../bee-notes.ts';

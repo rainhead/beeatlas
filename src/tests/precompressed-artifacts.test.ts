@@ -137,9 +137,8 @@ describe('the compressed bytes are produced ahead of the publish, not during it'
   });
 
   test('a sibling is bound to the bytes it was compressed from, not just the name', () => {
-    // THE defect this naming exists for. `data/publish-notes.sh` publishes without ever
-    // running the writer (its stelis build is scoped to the notes suffix), and
-    // `pull-published.sh` replaces a dev checkout's artifacts while leaving compressed/
+    // THE defect this naming exists for. A publish that skips the writer (the note
+    // publish once did, ADR 0017), or `pull-published.sh`, which replaces a dev checkout's artifacts while leaving compressed/
     // alone. Matched by name only, either one hands the docroot yesterday's database
     // under today's content hash — served to every client that accepts an encoding, and
     // cached under `immutable`.

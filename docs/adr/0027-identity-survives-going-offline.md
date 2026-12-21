@@ -1,6 +1,6 @@
 # ADR 0027: Identity survives going offline, and an unverified identity is still an identity
 
-**Status:** Accepted (implemented 2026-08-03; issue beeatlas-1dc)
+**Status:** Superseded by [0051](0051-beeatlas-is-a-static-site.md) (2026-12-21): sign-in was removed with the notes API. Was: Accepted (implemented 2026-08-03; issue beeatlas-1dc)
 
 ---
 

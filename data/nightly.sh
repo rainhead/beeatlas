@@ -12,8 +12,7 @@
 # is the body's 5, and this 7 covers the body's 6 AND 7. Match them by NAME, not by
 # number.
 #   1. cd to repo root (derived from $0 — host-agnostic); take the publish
-#      lock (shared with the st-nee write path: nightly and a note write
-#      serialize here).
+#      lock (shared with every other publish on the same volume).
 #   2. Source NVM, `nvm use` the .nvmrc-pinned node, git pull BOTH repos —
 #      this one and the stelis checkout that runs this repo's graph, since a
 #      change spanning the two ships only if both move (beeatlas-cwh) —
@@ -61,8 +60,7 @@
 # fly/Dockerfile, which infra/hostess/nightly.sh builds at the Machine's commit and runs
 # with ~/beeatlas-nightly as /data. The image sets the layout below and
 # BEEATLAS_NIGHTLY_IMAGE (the code and every dependency are the image's, so step 1
-# pulls and installs nothing); the wrapper adds NOTES_FROM_FLY_APP (step 3a takes the
-# Machine's notes/) and SEND_TO_FLY_APP (step 6 sends the build to the Machine's
+# pulls and installs nothing); the wrapper adds SEND_TO_FLY_APP (step 6 sends the build to the Machine's
 # staging directory instead of merge-swapping). BEEATLAS_CODE_PINNED is the host
 # checkout form that came before the image. docs/runbooks/hostess-nightly.md.
 #
@@ -110,14 +108,6 @@ export STELIS_STATE_DIR="${STELIS_STATE_DIR:-$VAR_DIR/stelis}"
 DB_PATH="${DB_PATH:-$VAR_DIR/beeatlas.duckdb}"
 EXPORT_DIR="${EXPORT_DIR:-$VAR_DIR/export}"
 BASELINE_DIR="${BASELINE_DIR:-$VAR_DIR/baseline}"
-# Notes store: the notes-harvest step reads the SAME authoritative
-# SQLite store the write API writes to. On the Fly Machine both get
-# NOTES_DB_PATH from the image (fly/Dockerfile); on Hostess the notes come from
-# the Machine instead (NOTES_FROM_FLY_APP). The fallback here is a development
-# checkout's store, NOT the code default in notes_store/db.py
-# (/opt/beeatlas-store/notes.db, which nothing uses). Without this export the harvest reads a nonexistent store and emits
-# an empty notes/ dir — no author note ever reaches the static site.
-NOTES_DB_PATH="${NOTES_DB_PATH:-$HOME/beeatlas-store/notes.db}"
 # Set but EMPTY disables the ping: a trial run (beeatlas-f21l) must not report to
 # production's monitor, where its success would mask production's failure. Hence `-`,
 # not `:-`, which turned an empty value back into the production URL. Unset keeps it.
@@ -265,10 +255,8 @@ echo "=== BeeAtlas nightly pipeline $(_ts) ==="
 
 mkdir -p "$VAR_DIR" "$EXPORT_DIR"
 
-# Publish lock: the st-nee write path runs the same fetch-data → build →
-# merge-swap sequence for a single note; both serialize here so a nightly and
-# a note write never interleave a publish. Waits (no -n): a queued run is
-# better than a skipped one.
+# Publish lock: every publish on this volume takes it, so two never interleave.
+# Waits (no -n): a queued run is better than a skipped one.
 exec 200>"$VAR_DIR/publish.lock"
 flock 200
 
@@ -293,8 +281,7 @@ if in_nightly_image; then
 elif [[ -n "${BEEATLAS_CODE_PINNED:-}" ]]; then
     # Hostess (ADR 0046): infra/hostess/nightly.sh has already checked out the commit
     # the Machine is running, and Stelis at that commit's fly/stelis-commit, both
-    # detached. Pulling either would move this run off the code that will render
-    # note saves over what it builds.
+    # detached. Pulling either would move this run off the code the Machine runs.
     describe_code
     echo "  stelis: $(git -C "$STELIS_DIR" rev-parse --short HEAD) (pinned by fly/stelis-commit)"
     (cd "$STELIS_DIR" && raco make src/main.rkt "$STELIS_PROJECT")
@@ -354,9 +341,8 @@ fi
 # leg was dead — as a module-resolution stack trace naming no fix. Fatal, early,
 # and it prints the install command.
 #
-# DRIFT (the stelis suite, st-r0x): stelis MIRRORS things that live in this repo
-# — notes-digest hardcodes notes_harvest's join, filter, and hashed field list.
-# And the graph, now in this repo's stelis/, declares each task's inputs and
+# DRIFT (the stelis suite, st-r0x): stelis can mirror things that live in this
+# repo. And the graph, now in this repo's stelis/, declares each task's inputs and
 # outputs, which its tests check against the checkout and a finished build. Both
 # suites run here: Stelis's own src/*-test.rkt and the graph's stelis/*-test.rkt.
 # CI runs the graph's tests too, but without a finished build to check against.
@@ -372,7 +358,7 @@ fi
 # 40-65s on this host across two runs (measured 2026-08-04), against an hour for
 # the data build — so it goes BEFORE that build rather than after.
 #
-# The gate reads the same DB_PATH, EXPORT_DIR and NOTES_DB_PATH the build does, so
+# The gate reads the same DB_PATH and EXPORT_DIR the build does, so
 # they are exported HERE, before it. They used to be exported only at the data build,
 # so the gate saw whatever fallback the tests defaulted to — the shape of the stale
 # DuckDB bug in beeatlas-6jdo. Nothing between the assignments near the top and
@@ -386,7 +372,7 @@ fi
 # every night). The first run on a host has no previous export, so there the
 # requirement is dropped, loudly. The check that a task's declared inputs and
 # outputs are true runs after the data build (stage "verify-edges").
-export DB_PATH EXPORT_DIR NOTES_DB_PATH
+export DB_PATH EXPORT_DIR
 _stage="stelis-gate"
 echo "--- stelis preflight + test gate ---"
 _t0=$(date +%s)
@@ -564,7 +550,7 @@ fi
 # narrowed Stelis to the data engine — the site render below is top-level.
 echo "--- building data (stelis fetch-data) ---"
 _t0=$(date +%s)
-# DB_PATH, EXPORT_DIR and NOTES_DB_PATH are already exported (before the stelis gate).
+# DB_PATH and EXPORT_DIR are already exported (before the stelis gate).
 # STELIS_DIR is set and exported in step 1, which also syncs that checkout.
 # Log the content-addressed plan (why each task runs/skips) before building, so the
 # nightly log records what Stelis decided and why. scripts/fetch-data.sh runs the
@@ -617,40 +603,6 @@ else
     echo "stelis edge check passed in $(_elapsed $_t0)"
 fi
 
-# 3a. Hostess (ADR 0046) holds no notes store: NOTES_DB_PATH there is an empty one,
-# so the build above harvested no notes. Replace that notes/ with the one the Machine
-# last published, so the site rendered here carries the notes, and the Machine's
-# next harvest finds the notes/ it wrote and stays partial. Before the gates, which
-# then judge the tree that is sent. A Machine that cannot be reached stops the run:
-# a site without its notes must not be published.
-if [[ -n "${NOTES_FROM_FLY_APP:-}" ]]; then
-    _stage="machine-notes"
-    echo "--- taking notes/ from the Machine ($NOTES_FROM_FLY_APP) ---"
-    _incoming="$EXPORT_DIR/.notes-incoming"
-    # /data/var/export is the Machine's EXPORT_DIR (fly/Dockerfile). tar through
-    # `flyctl ssh console` arrives byte for byte (checked against sha256, 2026-10-30).
-    # Under the Machine's publish lock, as the app user (fly/deploy.sh does the same),
-    # so a note save cannot be half-way through rewriting notes/ while it is packed.
-    # A lock held past ten minutes fails the copy, and the check below stops the run.
-    # Retried when Fly's API fails (data/fly-lib.sh), each time into an empty directory.
-    _copy_notes() {
-        rm -rf "$_incoming"
-        mkdir -p "$_incoming"
-        "${FLYCTL:-flyctl}" ssh console -q -a "$NOTES_FROM_FLY_APP" \
-            -C 'setpriv --reuid=app --regid=app --init-groups flock -w 600 /data/var/publish.lock tar -C /data/var/export -cf - notes' \
-            | tar -C "$_incoming" -xf -
-    }
-    fly_retry _copy_notes
-    if [[ ! -d "$_incoming/notes" ]]; then
-        echo "FATAL: the Machine sent no notes/ directory — aborting publish" >&2
-        exit 1
-    fi
-    rm -rf "$EXPORT_DIR/notes"
-    mv "$_incoming/notes" "$EXPORT_DIR/notes"
-    rmdir "$_incoming"
-    echo "  notes for $(find "$EXPORT_DIR/notes" -name '*.json' | wc -l) species"
-fi
-
 # 3b. Compact the DuckDB. Every CREATE OR REPLACE the build does leaves the old
 # table's blocks free inside the file, which never shrinks on its own — by
 # 2026-10 it was 1.27 GB, ~40% free, all of it uploaded by the backup trap every
@@ -700,8 +652,8 @@ fi
 # $EXPORT_DIR (lib/build-data-dir.js honors the env), Vite hashes the
 # bundles, and the build's last steps derive _site/data (hashed runtime
 # binaries + stable dirs + slim manifest, generated_at from
-# SOURCE_DATE_EPOCH above) and record the build receipt a scoped note
-# render checks (beeatlas-4oa).
+# SOURCE_DATE_EPOCH above) and record the build receipt that the deploy
+# render checks (ADR 0045).
 #
 # This runs BEFORE the JS gate below, which is the whole point (beeatlas-b4p):
 # build-output.data.test.ts used to build the site ITSELF, in a beforeAll, so the
@@ -715,11 +667,11 @@ _t0=$(date +%s)
 cd "$REPO_ROOT"
 pnpm run build
 echo "--- site build done in $(_elapsed $_t0) ---"
-# The build ends by writing the build receipt, which lets a note save render over this
-# tree without validating it (ADR 0017). The gate below has not passed the tree yet, so
+# The build ends by writing the build receipt, which lets a deploy render over this
+# tree without validating it (ADR 0017, ADR 0045). The gate below has not passed the tree yet, so
 # withdraw the build receipt until it does, keeping "a build receipt means the gates
 # passed" true. It does NOT keep a rejected tree off the site: with no receipt, the
-# next note save builds in full from the same export and publishes that, with no
+# next deploy builds in full from the same export and publishes that, with no
 # test:data gate of its own (beeatlas-yvsd).
 node scripts/build-receipt.mjs --invalidate
 
@@ -749,14 +701,14 @@ echo "JS data test gate passed in $(_elapsed $_t0)"
 node scripts/build-receipt.mjs --write
 
 # 6. Merge-swap into SITE_ROOT (the Apache DocumentRoot). The rsync sequence
-# lives in data/merge-swap.sh — THE publish contract, shared with the st-nee
-# note-write path (data/publish-notes.sh). Exit 3 = SITE_ROOT absent, which
+# lives in data/merge-swap.sh — THE publish contract, shared with the Machine's
+# finishing step (data/finish-publish.sh). Exit 3 = SITE_ROOT absent, which
 # for the nightly is a skip (fresh host), not a failure.
 #
 # On Hostess (SEND_TO_FLY_APP, ADR 0046) there is no SITE_ROOT. The build goes to a
 # staging directory on the Machine and is checked there against the Machine's checkout
-# (data/send-build.sh). With FINISH_PUBLISH set, the Machine then publishes it with
-# the notes from its live store (data/finish-publish.sh); without it, during the
+# (data/send-build.sh). With FINISH_PUBLISH set, the Machine then publishes it
+# (data/finish-publish.sh); without it, during the
 # parallel trial, the run stops there and publishes nothing.
 #
 # Exit 79 means the Machine now runs other code than this build was made with, and

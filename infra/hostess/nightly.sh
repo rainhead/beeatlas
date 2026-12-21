@@ -150,7 +150,7 @@ _image_at() {
     # For testing a change to the image or to data/nightly.sh before it is deployed:
     # build another commit, which must already be in the checkout (fetched from origin
     # above, or by hand from a development checkout, as the runbook shows). Never for a
-    # run whose build is sent to the Machine, which would then render note saves with
+    # run whose build is sent to the Machine, which would then render deploys with
     # different code from the code that built the site. Such a run backs up nothing and
     # pings nobody, whatever nightly.env says: its DuckDB must not replace production's
     # backup, nor its success stand in for a night's.
@@ -188,7 +188,6 @@ _image_at() {
 
     # Where the build goes. A run of another commit (NIGHTLY_COMMIT) builds with code
     # the Machine does not run, so it sends nothing, as it backs up nothing.
-    export NOTES_FROM_FLY_APP="$FLY_APP"
     if [[ -z "${NIGHTLY_COMMIT:-}" ]]; then
         export SEND_TO_FLY_APP="$FLY_APP"
     else
@@ -238,7 +237,7 @@ _run() {
             args+=(-e "$name")
         done < <(sed -n 's/^[[:space:]]*\(export[[:space:]]\+\)\{0,1\}\([A-Za-z_][A-Za-z0-9_]*\)=.*/\2/p' "$NIGHTLY_ENV_FILE")
     fi
-    for name in "${PASS_THROUGH[@]}" SEND_TO_FLY_APP NOTES_FROM_FLY_APP; do
+    for name in "${PASS_THROUGH[@]}" SEND_TO_FLY_APP; do
         args+=(-e "$name")
     done
 

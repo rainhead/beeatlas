@@ -48,8 +48,7 @@
 
 ;; One row of the species mart: the JOIN key, the DISPLAY name, and the lineage.
 ;;   canonical  : string — lowercase canonical_name; beeatlas's join key
-;;                everywhere (the notes store keys by it too), so the emitted
-;;                artifact keys by it as well
+;;                everywhere, so the emitted artifact keys by it as well
 ;;   scientific : string — scientificName, the published form ("Biastes fulviventris")
 ;;   ranks      : (listof (or/c string #f)) — family…subgenus, #f where absent
 (struct species-row (canonical scientific ranks) #:transparent)

@@ -69,7 +69,7 @@ if (typeof window !== 'undefined' && window.location?.pathname == null) {
   }
 }
 
-// The mounted components background-fetch (whoami, the places_meta name map,
+// The mounted components background-fetch (the places_meta name map,
 // …) with swallowed failures; without a stub those open real sockets against
 // happy-dom's origin and the connection errors (AggregateError ECONNREFUSED)
 // spray the logs of green runs (beeatlas-556). A 404 keeps each caller on its
@@ -226,8 +226,7 @@ describe('bee-header cache surfaces', () => {
     expect(popover!.textContent).not.toMatch(/Offline-ready|Caching|Finish on WiFi/);
   });
 
-  test('menu is reachable when signed out (authState null) — carries source + build', async () => {
-    (el as any).authState = null;
+  test('menu carries the source link and the build id', async () => {
     // beeatlas-4uj: the build id is a property now, from the slim manifest, not a
     // compile-time define. Whoever mounts the header supplies it.
     (el as any).buildId = '4535cd0';
@@ -246,7 +245,6 @@ describe('bee-header cache surfaces', () => {
     // not import manifest.ts), so they have no build id to give — the same reason the
     // freshness row is absent there. Omitting beats inventing: "Build dev" or
     // "Build unknown" on a production page would be a claim, and a wrong one.
-    (el as any).authState = null;
     (el as any).buildId = null;
     await (el as any).updateComplete;
     await openMenu();

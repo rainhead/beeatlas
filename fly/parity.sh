@@ -6,7 +6,7 @@
 #
 # <state dir> holds one published build's state, copied from the reference host after
 # its nightly: beeatlas.duckdb, export/ (that run's), raw/taxa.csv.gz and
-# raw/taxa_cache.json, and notes.db (a consistent snapshot, as backup_notes.py takes).
+# raw/taxa_cache.json.
 # <epoch> is that build's SOURCE_DATE_EPOCH (the build-epoch of its line in
 # stelis/publish.log) and <commit> the beeatlas commit it ran, so the stamps the
 # artifacts carry are the reference's own.
@@ -32,19 +32,18 @@ state=${2:?usage: parity.sh <image> <state dir> <epoch> <commit>}
 epoch=${3:?usage: parity.sh <image> <state dir> <epoch> <commit>}
 commit=${4:?usage: parity.sh <image> <state dir> <epoch> <commit>}
 state=$(cd "$state" && pwd)
-for f in beeatlas.duckdb export raw/taxa.csv.gz raw/taxa_cache.json notes.db; do
+for f in beeatlas.duckdb export raw/taxa.csv.gz raw/taxa_cache.json; do
     [[ -e "$state/$f" ]] || { echo "parity.sh: $state has no $f" >&2; exit 100; }
 done
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 v=$work/vol
-mkdir -p "$v"/{var/stelis,var/baseline,htdocs,raw,ecdysis-zip,geography-cache,burke-cache,cache,site,dbt-target,dlt,notes,caddy,log,home,uv-cache}
+mkdir -p "$v"/{var/stelis,var/baseline,htdocs,raw,ecdysis-zip,geography-cache,burke-cache,cache,site,dbt-target,dlt,caddy,log,home,uv-cache}
 ln -s /home/app/.duckdb "$v/home/.duckdb"
 cp "$state/beeatlas.duckdb" "$v/var/"
 cp -r "$state/export" "$v/var/export"
 cp "$state/raw/taxa.csv.gz" "$state/raw/taxa_cache.json" "$v/raw/"
-cp "$state/notes.db" "$v/notes/notes.db"
 chmod -R u+rwX,go-rwx "$v"
 
 echo "rebuilding from dbt onward in $image (no network, epoch $epoch, commit ${commit:0:12})..."

@@ -181,17 +181,16 @@ check(
   !readSurface.isAppShell,
   `${readSurface.title}${readSurface.controlled ? ' (page is controlled, as expected)' : ''}`,
 );
-// Stronger than the content check above, and the one that protects note WRITING.
-// `bee-notes.ts` calls window.location.reload() after a live publish, and that reload
-// IS how an author sees their own note — the server has re-rendered the page. Any
-// route matching this navigation returns the pre-write copy instead: CacheFirst
-// obviously, StaleWhileRevalidate identically, and the author cannot tell either from
-// a failed save. fromServiceWorker() is false exactly when no route matched and
-// Workbox never called respondWith, which is the property that has to hold.
+// Stronger than the content check above, and the one that keeps a republished page
+// visible. A site publish replaces the page on the server, and a reload is how a
+// reader sees it. Any route matching this navigation would return the older copy
+// instead: CacheFirst obviously, StaleWhileRevalidate identically.
+// fromServiceWorker() is false exactly when no route matched and Workbox never
+// called respondWith, which is the property that has to hold.
 check(
   'the species page came from the network, not from the worker',
   readResponse?.fromServiceWorker() === false,
-  'a cached read path would return the pre-write copy after a note publish',
+  'a cached read path would return the older copy after a republish',
 );
 await page.goto(URL_, { waitUntil: 'load' });
 

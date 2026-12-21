@@ -40,17 +40,20 @@ Config the engineering skills (`to-issues`, `to-prd`, `grill-with-docs`, `improv
 
 ## Constraints
 
-- **Static hosting only**, with ONE deliberate exception: the auth + write side. The
-  store is SQLite on the Fly volume, replicated by Litestream; the API is a small
-  Flask/WSGI service served by Waitress behind Caddy at `api.beeatlas.net` (code in
-  `api/`). The read path stays 100% static. `flup6`/`mod_fcgid` was considered and
-  rejected (unmaintained since 2015) — do not reintroduce it.
+- **Static hosting only, with no exception.** Notes are Markdown files in
+  `content/notes/`, read at build time by `_data/notes.js`; the write API, sign-in and
+  the notes store were removed (2026-12,
+  [ADR 0051](docs/adr/0051-beeatlas-is-a-static-site.md)). The store's final snapshot is
+  in the authoritative backup bucket under `archive/`. Do not add a server-side runtime
+  back without a new ADR.
 - Python 3.14+ (`data/pyproject.toml`).
 - AWS via CDK in `infra/` is now only DNS, the beeatlas.com→.net redirect, and two
   backup buckets. Production is one Fly Machine with one volume
-  ([ADR 0042](docs/adr/0042-beeatlas-moves-to-fly-as-one-stateful-machine.md)): Caddy,
-  the API, note publishing and an hourly notes snapshot side by side. **Every push to
-  `main` deploys** (the Fly deploy workflow, `fly/deploy.sh`), API included. Operating
+  ([ADR 0042](docs/adr/0042-beeatlas-moves-to-fly-as-one-stateful-machine.md)): Caddy
+  serving the site, the render after a deploy, and the last step of the nightly's
+  publish. **Every push to `main` deploys** (the Fly deploy workflow, `fly/deploy.sh`).
+  ADR 0051's second stage replaces the Machine with a Cloudflare R2 bucket that only the
+  nightly publishes to; until then this paragraph holds. Operating
   it: [docs/runbooks/fly-machine.md](docs/runbooks/fly-machine.md). The nightly data
   build runs on Hostess, Peter's workstation, which sends its build to the Machine to
   publish ([ADR 0046](docs/adr/0046-the-nightly-runs-on-hostess-and-the-machine-keeps-the-interactive-parts.md),
@@ -67,7 +70,7 @@ script must be named in the relevant `pnpm-workspace.yaml` (`allowBuilds`) as tr
 false, or `pnpm install --frozen-lockfile` fails in every workflow.
 
 ```bash
-# A first data build needs DuckDB extensions, a notes store and Stelis's Racket
+# A first data build needs DuckDB extensions and Stelis's Racket
 # packages that nothing installs for you: data/README.md, "Before the first build".
 pnpm run dev      # Eleventy + Vite middleware. Serves no /sw.js, so offline needs a build.
 pnpm test         # Vitest. NOTE: excludes *.data.test.ts — see below.
@@ -81,12 +84,6 @@ cd data && uv run pytest
 # No HTML passes through Vite. A template referencing a new module means adding it to
 # build.rollupOptions.input in vite.config.ts, or the build fails naming the entry.
 pnpm run build
-
-# Note-publish render (ADR 0017): writes ADDITIVELY over the last full build's _site,
-# so it is only sound when `scripts/build-receipt.mjs --check` passes. It runs that
-# check first and refuses otherwise; it skips `validate`, which the receipt stands in
-# for. Never add build:app here (emptyOutDir).
-BEEATLAS_RENDER_KEYS='agapostemon virescens' pnpm run build:content
 
 # Data pipeline: the engine is Stelis (github.com/rainhead/stelis); the graph it
 # builds is this repo's stelis/beeatlas.rkt, loaded by module path (Stelis ADR 0020).
@@ -112,7 +109,7 @@ linked ADR — read it before changing anything an entry calls load-bearing.
   ([ADR 0047](docs/adr/0047-the-nightly-runs-in-a-container-on-hostess.md)). A change to
   `base` changes the Machine's image too.
   **Stelis** is the data engine (ADR 0007 Amendment) — a content-addressed graph over
-  `data/`, env-driven by `DB_PATH`/`EXPORT_DIR`/`NOTES_DB_PATH`, invoked via
+  `data/`, env-driven by `DB_PATH`/`EXPORT_DIR`, invoked via
   `pnpm run fetch-data`. The graph itself, `stelis/beeatlas.rkt`, and its tests live in
   this repo (Stelis ADR 0020); the engine is pinned by `fly/stelis-commit`, and the graph
   requires it as the `stelis` collection. CI runs the graph's tests in the pinned Stelis
@@ -175,21 +172,11 @@ linked ADR — read it before changing anything an entry calls load-bearing.
   its shell answers `/` **and nothing else**. **Only the app registers**, and that is
   load-bearing: `sw-registration.ts` and `prime-orchestrator.ts` are imported by
   `app-entry.ts` alone, keeping a 3.3 MB precache and ~34.8 MB prime off a species page
-  that loads 18 KB. Species/place/collector pages are **deliberately never cached** —
-  every caching strategy breaks `bee-notes.ts`'s write-then-reload. The PWA shell is at
+  that loads 18 KB. Species/place/collector pages are **deliberately never cached**.
+  The PWA shell is at
   **`/pwa/`, never `/icons/`**: Ubuntu's Apache aliases that path, and a 404 on a
   *precached* URL fails SW install, which discards the registration — no service worker
   at all, silently. `basemap-precache.test.ts` pins the reserved prefix.
-- **Identity survives going offline**
-  ([ADR 0027](docs/adr/0027-identity-survives-going-offline.md)). `AuthState.verified`
-  is REQUIRED: only the server saying `authenticated:false` is a real signed-out; a 5xx
-  or dead network replays the last known identity as `{true,false}`. That cached
-  identity is for DISPLAY and LOCAL FILTERING only — **write affordances require
-  `verified`**. Both controllers seed synchronously from `loadLastKnownIdentity()` at
-  mount; that seed, not the deferred whoami, is what puts an identity on an offline cold
-  start. Sign-out erases locally first and persists a pending flag, so an offline
-  sign-out is not undone on reconnect. The avatar is inlined by `api/avatar.py` as a
-  `data:` URL — it had to be the server, because static.inaturalist.org sends no CORS.
 - **`/design` proofs components from fixtures**
   ([ADR 0039](docs/adr/0039-design-proofing-surface.md)). Sections are registered in
   `_data/design.js` (index + paginated pages + nav + test all read it); the states

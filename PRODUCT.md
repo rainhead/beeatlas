@@ -31,11 +31,11 @@ Deliver value from *existing* data first; don't build community features until p
 - Per-taxon, per-genus, per-species pages with traits and checklist status.
 - Per-place and per-collector pages (the first "work half" surface — self-identification by iNat handle, no auth).
 - Provisional iNat specimen/sample records shown on the map before Ecdysis ingestion (tightens the learning cycle).
-- Community notes on public entity pages, via an authoritative write layer (v8.0) with allowlist-gated authoring and curator takedown.
+- Notes on species pages: short Markdown files in `content/notes/`, written and committed by hand ([ADR 0051](docs/adr/0051-beeatlas-is-a-static-site.md)). v8.0 built a write layer for them, with sign-in and allowlisted authors; it went unused and was removed.
 
 ## Requirements & History
 
-BeeAtlas has shipped 40+ milestones (v1.0, 2026-02-22 → v8.0, in progress). Per-milestone requirement sets are archived in git history; the enduring product capabilities are the list above. The most recent milestone, **v8.0 Authoritative Data Foundation**, added the live write layer (`api.beeatlas.net`) and community notes.
+BeeAtlas has shipped 40+ milestones (v1.0, 2026-02-22 → v8.0, in progress). Per-milestone requirement sets are archived in git history; the enduring product capabilities are the list above. The most recent milestone, **v8.0 Authoritative Data Foundation**, added a live write layer (`api.beeatlas.net`) and community notes; only six notes were written, all by Peter, and the write layer was removed in 2026-12, with the notes moved into git ([ADR 0051](docs/adr/0051-beeatlas-is-a-static-site.md)).
 
 ## Future Directions (unscheduled)
 
@@ -44,20 +44,18 @@ Tracked as beads issues; the durable directions:
 - **Work-half surfaces** — "me & my progress" personal work surface (temporal event-stream vs watermark design fork open); "where to go next" collection-planning (gaps × access × floral bloom); collection-event coordination (deferred until semi-regular users exist).
 - **Learning-half enrichment** — seasonality/phenology charts on taxon pages; trait-based map filtering.
 - **Data foundation** — federal wilderness areas as regions (next up); iNat taxonomy via monthly DwC-A download (kill rate-limit risk).
-- **Notes maturation** — moderation queue, public flagging, edit history/revert, closing the guest-freshness gap.
 - **Multi-state expansion** — the long-horizon scaling driver; would push the dataset past 500K rows and force a pre-filter-per-state or server-API path (see the scaling ceiling in [docs/concerns.md](docs/concerns.md)).
 
 ## Out of Scope
 
-- **Authentication for the work half** — self-identification by iNat handle is sufficient; the work surfaces run on public data. (Auth exists only for the isolated v8.0 write side.)
-- **Server runtime on the read path** — the atlas is static; the write layer is a deliberate, isolated exception (see [CLAUDE.md](CLAUDE.md) Constraints).
+- **Authentication for the work half** — self-identification by iNat handle is sufficient; the work surfaces run on public data. (Nothing in BeeAtlas signs anyone in.)
+- **Server runtime** — the atlas is static, with no exception since the write layer was removed ([ADR 0051](docs/adr/0051-beeatlas-is-a-static-site.md)).
 - **Speculative generality** — a second authoritative table / generalized migration framework is deliberately *not* built until a second use case exists.
 
 ## Constraints
 
 - **Frontend:** TypeScript, Mapbox GL JS, Lit web components, wa-sqlite (client-side query engine), 11ty over Vite. Bulky data is not bundled with the build — the client fetches the runtime artifacts (occurrences.db, boundary GeoJSON, places) via the slim `/data/manifest.json`; everything else is baked into the pages at build time.
 - **Pipeline:** dbt-duckdb transforms; [Stelis](https://github.com/rainhead/stelis) data engine (content-addressed dependency graph over the `data/` scripts; replaced `run.py` at the 2026-07-17 cutover, invoked via `pnpm run fetch-data`); a nightly run (`data/nightly.sh`) on one Fly Machine builds the site and merge-swaps it into the root that Caddy serves ([ADR 0042](docs/adr/0042-beeatlas-moves-to-fly-as-one-stateful-machine.md); maderas served it until 2026-10-23, S3/CloudFront before that). Python 3.14+.
-- **Write layer:** SQLite on the same Machine's volume, replicated to S3 by Litestream, + a small Flask/WSGI API (Waitress behind Caddy) at `api.beeatlas.net` — the one server-runtime exception.
 - **Infra:** AWS via CDK (`infra/`), deployed via GitHub OIDC.
 
 ## Decisions

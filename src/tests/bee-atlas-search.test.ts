@@ -4,7 +4,7 @@
 // A dedicated file (not an addition to bee-atlas.test.ts) because full-DOM mounting
 // of <bee-atlas> needs an inert <bee-map> stub, which would conflict with that file's
 // ARCH-02 assertions on the REAL BeeMap class — the sibling pattern already used by
-// cache-state.test.ts and bee-atlas-auth.test.ts.
+// cache-state.test.ts.
 import { test, expect, describe, vi, beforeEach, afterEach } from 'vitest';
 import { emptyFilterState, type CatalogLookupResult, type OccurrenceRow } from '../filter.ts';
 import { buildSearchIndex } from '../search.ts';
@@ -25,13 +25,6 @@ vi.mock('../features.ts', () => ({
 }));
 
 vi.mock('maplibre-gl/dist/maplibre-gl.css?raw', () => ({ default: '' }));
-
-vi.mock('../auth-client.ts', () => ({
-  fetchWhoami: vi.fn(() => Promise.resolve({ authenticated: false, verified: true })),
-  startSignIn: vi.fn(),
-  signOut: vi.fn(),
-  loadLastKnownIdentity: vi.fn(() => ({ authenticated: false, verified: false })),
-}));
 
 // Inert <bee-map>: these tests read the state <bee-atlas> hands DOWN to the map,
 // not the map's own behavior.

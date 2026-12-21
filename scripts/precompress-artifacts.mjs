@@ -5,11 +5,10 @@
  *
  * The producing half of ADR 0024, taken OFF the publish path (stelis st-ljy). ADR 0024
  * put it in postbuild-data.mjs, which is the right place for the decision and the wrong
- * place for the work: postbuild-data runs on `build:content`, which is the note-publish
- * path, and rebuilds _site/data wholesale with no cache — so every note write paid ~2.9 s
- * recompressing a database that changes once a night. Here it is a stelis graph node
- * whose inputs are the artifacts themselves, so early cutoff runs it when the data
- * moves and not when a note does.
+ * place for the work: postbuild-data runs on every render and rebuilds _site/data
+ * wholesale with no cache, so every render paid ~2.9 s recompressing a database that
+ * changes once a night. Here it is a stelis graph node whose inputs are the artifacts
+ * themselves, so early cutoff runs it when the data moves and not on every render.
  *
  * EACH SIBLING IS NAMED FOR ITS SOURCE'S CONTENT (`<source>-<hash>.br`). The publish
  * copies a sibling only when the hash matches the bytes it just hashed itself, so a
@@ -92,8 +91,7 @@ function main(sources) {
     const variants = compressedVariants(content);
     for (const { suffix, body } of variants) {
       // Written to a temp name and renamed, the way postbuild-data.mjs writes the
-      // manifest. A SIGKILL mid-write (the note-publish path runs under a 300 s
-      // timeout), ENOSPC, or an OOM would otherwise leave a TRUNCATED file under a name
+      // manifest. A SIGKILL mid-write, ENOSPC, or an OOM would otherwise leave a TRUNCATED file under a name
       // the publish accepts — and a truncated .gz has the right name and the right hash.
       const final = precompressedPath(dataDir, source, hash, suffix);
       writeFileSync(`${final}.tmp`, body);

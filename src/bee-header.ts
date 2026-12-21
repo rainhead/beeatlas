@@ -1,6 +1,5 @@
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { AuthState } from './auth-client.ts';
 import type { BasemapOfflineState } from './basemap-prime.ts';
 import type { SearchCandidate, SearchKind } from './search.ts';
 import { taxonomyIcon } from './icons.ts';
@@ -85,10 +84,6 @@ export class BeeHeader extends LitElement {
   @property({ attribute: false }) installable = false;
   // true on iOS Safari (not standalone). Triggers A2HS popover instead of prompt().
   @property({ attribute: false }) iosInstructable = false;
-  // D-10 (178-07): server-derived identity, fetched by the mounting controller
-  // (entry or app root) — bee-header stays a pure presenter, no fetch here.
-  @property({ attribute: false }) authState: AuthState | null = null;
-
   // Search (beeatlas-v66). Off unless the mounting controller can answer a query:
   // today that is <bee-atlas> alone, which owns the client-side store the lookup
   // runs against. The static pages mount this header through
@@ -104,9 +99,8 @@ export class BeeHeader extends LitElement {
   // top-N presented as the whole answer tells a reader their thing is not there.
   @property({ attribute: false }) searchCandidatesTruncated = false;
 
-  // Single account/status menu (beeatlas-j96): one popover behind the account
-  // button carrying auth, offline-cache status, freshness, source link and build.
-  // Replaces the separate cache and account popovers.
+  // Single app menu (beeatlas-j96): one popover behind the menu button carrying
+  // offline-cache status, freshness, source link and build.
   @state() private _menuOpen = false;
   // Whether the iOS "Add to Home Screen" steps are expanded inside the account
   // menu. Presenter-local and transient; collapses with the menu.
@@ -120,8 +114,6 @@ export class BeeHeader extends LitElement {
   // rather than aria-activedescendant — see the results markup for why this is a
   // list of buttons and not an ARIA listbox.
   @state() private _searchActive = -1;
-  // Set if the iNat avatar image fails to load — falls back to the person glyph.
-  @state() private _avatarError = false;
 
   static styles = css`
     :host {
@@ -192,27 +184,6 @@ export class BeeHeader extends LitElement {
       flex: none;
     }
     .offline-pill svg { display: block; }
-
-    /* Editor-role chip. Lives inside the white menu surface (its only render
-       site since beeatlas-j96) — NOT on the dark header, so it takes body/accent
-       colours rather than the white-alpha ones it carried when it sat inline in
-       the header, which rendered as invisible bare text on white. */
-    .whoami-badge {
-      flex: none;
-      font-size: 0.7rem;
-      font-weight: 400;
-      line-height: 1.4;
-      border-radius: 999px;
-      padding: 0.1rem 0.5rem;
-      border: 1px solid var(--border, #ddd);
-      color: var(--text-hint, #767676);
-    }
-
-    .whoami-badge--author {
-      background: color-mix(in srgb, var(--accent) 12%, transparent);
-      border-color: color-mix(in srgb, var(--accent) 35%, transparent);
-      color: var(--accent);
-    }
 
     /* The iOS "Add to Home Screen" steps, expanded under their menu row.
        Indented to the row's text so it reads as belonging to the row above. */
@@ -311,31 +282,6 @@ export class BeeHeader extends LitElement {
     .account-popover {
       padding: 8px 0;
       gap: 0;
-    }
-
-    /* Non-interactive header block — the account identity. Not a row: no hover,
-       no min-height, no tab stop. */
-    .menu-identity {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 16px 10px;
-      font-size: 1rem;
-      font-weight: 600;
-      line-height: 1.4;
-      color: var(--text-body, #213547);
-    }
-
-    /* Sits under .menu-identity when the identity is the last known one rather
-       than one the server confirmed this session (beeatlas-1dc). Muted and
-       non-interactive: the identity is still shown and still usable, so this
-       explains rather than warns. */
-    .menu-identity__note {
-      padding: 0 16px 10px;
-      margin-top: -6px;
-      font-size: 0.75rem;
-      line-height: 1.4;
-      color: var(--text-hint, #767676);
     }
 
     /* Interactive row — actions and links alike. */
@@ -607,20 +553,9 @@ export class BeeHeader extends LitElement {
       color: var(--error, #b00);
     }
 
-    /* Account/menu button: full opacity (identity should read clearly, unlike the
-       dimmed nav icons). Shown at all sizes and in both auth states — it is the
-       only entry point to the account/status menu (beeatlas-j96). */
+    /* Menu button: full opacity, unlike the dimmed nav icons. Shown at all
+       sizes — it is the only entry point to the app menu (beeatlas-j96). */
     .account-btn { opacity: 1; }
-    /* iNaturalist profile image as the account icon (falls back to the person glyph).
-       Small ring in the same white as the "BeeAtlas" title. */
-    .account-avatar {
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
-      object-fit: cover;
-      display: block;
-      border: 1.5px solid white;
-    }
 
     /* Mobile: keep primary nav + the single account/menu button. Since
        beeatlas-j96 the account/status chrome is one button at every width, so
@@ -848,35 +783,10 @@ export class BeeHeader extends LitElement {
     }));
   };
 
-  // D-10 (178-07): sign-in click — dispatch upward; the mounting controller
-  // (entry/app root) calls auth-client's startSignIn(). No window.location
-  // write here (presenter invariant).
-  private _onSignInClick = (e: Event) => {
-    e.stopPropagation();
-    this.dispatchEvent(new CustomEvent('sign-in', {
-      composed: true,
-      bubbles: true,
-    }));
-  };
-
-  // D-10 (178-07): sign-out click — dispatch upward; the mounting controller
-  // calls auth-client's signOut() and re-fetches whoami.
-  private _onSignOutClick = (e: Event) => {
-    e.stopPropagation();
-    this.dispatchEvent(new CustomEvent('sign-out', {
-      composed: true,
-      bubbles: true,
-    }));
-  };
-
   // expand/collapse the iOS A2HS steps inside the account menu.
   private _toggleIosSteps = (e: Event) => {
     e.stopPropagation();
     this._iosStepsOpen = !this._iosStepsOpen;
-  };
-
-  private _onAvatarError = () => {
-    this._avatarError = true;
   };
 
   /**
@@ -955,14 +865,12 @@ export class BeeHeader extends LitElement {
     }));
   };
 
-  // beeatlas-j96: the one account/status menu. Carries auth (sign in, or account
-  // + sign out), offline-cache status, freshness, storage, the update button, the
+  // beeatlas-j96: the one app menu. Carries offline-cache status, freshness, storage, the update button, the
   // source link and the build id. Keeps the .cache-popover shell class so the
   // existing popover styling + outside-click/Escape patterns apply unchanged
   // (PATTERNS.md §bee-header.ts).
   private _renderMenu(): TemplateResult {
     const cs = this.cacheState;
-    const auth = this.authState;
 
     // Cache status line — mirrors what the old cache pill showed, in larger form.
     let statusContent: TemplateResult | null;
@@ -996,15 +904,12 @@ export class BeeHeader extends LitElement {
       }
     }
 
-    const signedIn = Boolean(auth?.authenticated);
-
     // No ✕ and no header row: the account button stays visible and toggles, so
     // it IS the close control (Radix ships no Close part on DropdownMenu, only
     // on Popover). Escape + outside-click + focus return are what the specs
-    // require, and they are implemented. Dropping the ✕ is what lets the
-    // identity below be a plain non-interactive header block. See §11.
+    // require, and they are implemented. See §11.
     return html`
-      <div class="cache-popover account-popover" role="dialog" aria-modal="false" aria-label="Account and app status">
+      <div class="cache-popover account-popover" role="dialog" aria-modal="false" aria-label="App menu">
         ${this.updateAvailable ? html`
           <button class="menu-row menu-row--emphasis" @click=${this._onUpdateActed}>
             <svg class="menu-row__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -1013,31 +918,6 @@ export class BeeHeader extends LitElement {
             App update available — tap to reload
           </button>
         ` : ''}
-
-        ${signedIn ? html`
-          <div class="menu-identity">
-            ${auth?.login}
-            <span class="whoami-badge ${auth?.isAuthor ? 'whoami-badge--author' : 'whoami-badge--guest'}">
-              ${auth?.isAuthor ? 'Author' : 'Not an editor'}
-            </span>
-          </div>
-          ${auth?.verified === false ? html`
-            <div class="menu-identity__note">Last known sign-in — the server couldn't be reached to confirm it.</div>
-          ` : ''}
-          <button class="menu-row" @click=${this._onSignOutClick}>
-            <svg class="menu-row__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9"/>
-            </svg>
-            Sign out
-          </button>
-        ` : html`
-          <button class="menu-row" @click=${this._onSignInClick}>
-            <svg class="menu-row__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9"/>
-            </svg>
-            Sign in with iNaturalist
-          </button>
-        `}
 
         <a
           class="menu-row"
@@ -1284,47 +1164,23 @@ export class BeeHeader extends LitElement {
     return nothing;
   }
 
-  // D-10 (178-07) + beeatlas-j96: the single trailing menu button. Renders in
-  // BOTH auth states — avatar when signed in, person glyph when signed out —
-  // because the menu also carries cache status, freshness, the update button,
-  // installing, the offline maps and the source link, none of which are
-  // sign-in-specific. Pure render off `authState`; no fetch, no
-  // window.location here.
-  private _renderAuth(): TemplateResult {
-    const auth = this.authState;
-    const signedIn = Boolean(auth?.authenticated);
-    // The avatar used to be the one part of the identity that was NOT local — an
-    // <img> against static.inaturalist.org — so it was hidden whenever the
-    // identity was unverified. That is precisely the case where we just failed to
-    // reach the network, and requesting it would have been a second doomed
-    // request: on iOS in an installed app, that is what raises the system "Turn
-    // On Wi-Fi" modal the whole offline path exists to avoid (beeatlas-1dc).
-    //
-    // `iconData` removes the reason for the rule rather than the rule. The API
-    // inlines the picture as a `data:` URL (api/avatar.py), it is stored with the
-    // rest of the identity, and a `data:` URL makes NO REQUEST — so when we have
-    // one it renders whatever `verified` says, offline included.
-    //
-    // The remote URL stays gated, and must: it is still a network fetch, and it
-    // is only reachable in the state the gate already allows.
-    const src = auth?.iconData ?? (auth?.verified === true ? auth?.iconUrl : null);
-    const showAvatar = signedIn && Boolean(src) && !this._avatarError;
+  // The single trailing menu button. The menu carries cache status, freshness,
+  // the update button, installing, the offline maps and the source link. The
+  // button keeps the generic person glyph and the account-btn class from when it
+  // also opened the sign-in menu.
+  private _renderMenuButton(): TemplateResult {
     return html`
       <button
         class="icon-btn account-btn"
         @click=${this._toggleMenu}
         aria-haspopup="dialog"
         aria-expanded=${String(this._menuOpen)}
-        aria-label=${signedIn ? `Account: ${auth?.login ?? ''}` : 'Account and app status'}
-        title=${signedIn ? 'Account' : 'Account and app status'}
+        aria-label="App menu"
+        title="App menu"
       >
-        ${showAvatar
-          ? html`<img class="account-avatar" src=${src ?? ''} alt="" @error=${this._onAvatarError}>`
-          : html`
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" width="24" height="24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M17.982 18.725A7.488 7.488 0 0 0 12 15.75a7.488 7.488 0 0 0-5.982 2.975m11.963 0a9 9 0 1 0-11.963 0m11.963 0A8.966 8.966 0 0 1 12 21a8.966 8.966 0 0 1-5.982-2.275M15 9.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
-            </svg>
-          `}
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" width="24" height="24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17.982 18.725A7.488 7.488 0 0 0 12 15.75a7.488 7.488 0 0 0-5.982 2.975m11.963 0a9 9 0 1 0-11.963 0m11.963 0A8.966 8.966 0 0 1 12 21a8.966 8.966 0 0 1-5.982-2.275M15 9.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
+        </svg>
       </button>
       ${this._menuOpen ? this._renderMenu() : ''}
     `;
@@ -1373,7 +1229,7 @@ export class BeeHeader extends LitElement {
              title + 4 nav icons + offline pill + search + account, and a sixth
              control was the one that made it crowded. -->
         ${this._renderSearch()}
-        ${this._renderAuth()}
+        ${this._renderMenuButton()}
       </div>
     `;
   }

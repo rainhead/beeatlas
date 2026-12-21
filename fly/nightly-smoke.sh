@@ -15,7 +15,7 @@ docker run --rm --tmpfs /data:uid=1000,gid=1000 --entrypoint bash "$image" -c '
 set -euo pipefail
 cd /app
 for d in raw ecdysis-zip geography-cache burke-cache cache site dbt-target dbt-logs \
-         checkout-files fly-home dlt notes var var/export; do mkdir -p "/data/$d"; done
+         checkout-files fly-home dlt var var/export; do mkdir -p "/data/$d"; done
 echo "--- stelis preflight"
 bash /opt/stelis/scripts/preflight.sh
 echo "--- the beeatlas graph loads"

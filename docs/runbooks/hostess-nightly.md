@@ -14,7 +14,7 @@ operator needs that the scripts don't say on their own.
 A run that passes every gate sends its build to `/data/staging` on the Machine's volume
 and checks it there against the Machine's checkout with the build receipt
 ([`data/send-build.sh`](../../data/send-build.sh)). With `FINISH_PUBLISH=1` in
-`nightly.env`, the Machine then publishes it, with the notes from its live store
+`nightly.env`, the Machine then publishes it
 ([`data/finish-publish.sh`](../../data/finish-publish.sh)). Without that line the run
 sends and checks only, which is how the parallel trial ran (`beeatlas-uibw.6`) while the
 Machine's own nightly still published. Hostess has published the nightly since the
@@ -23,10 +23,12 @@ cutover on 2026-11-03, and the Machine's schedule no longer runs one.
 The operator page, `/build-log.html`, is the nightly's, sent from Hostess when
 `data/nightly.sh` exits, failed runs included. A run that fails before that script
 starts, in the wrapper or the container's entry script (reading the Machine's commit, the
-first `git fetch`, building the image, or making the empty notes store), sends no
-page, so the one served is still the last run's; its failure is only in
-`log/nightly-<date>.log`. The Machine's own builds (note saves and the finishing step)
-have theirs at `/build-log-notes.html`.
+first `git fetch` or building the image), sends no page, so the one served is still
+the last run's; its failure is only in `log/nightly-<date>.log`. The Machine runs no
+Stelis build of its own since notes moved into git
+([ADR 0051](../adr/0051-beeatlas-is-a-static-site.md)); it still renders the site after
+a deploy ([fly-machine.md](fly-machine.md)). `/build-log-notes.html`, which described
+its note saves, is gone.
 
 ## What a run's last lines mean
 
@@ -90,8 +92,8 @@ Everything lives under `~/beeatlas-nightly`, laid out like the Machine's volume
   reached from the checkout inside the image through symlinks the image makes.
 - `fly-home/` — flyctl's config folder inside the container.
 - `bin/` — the flyctl the wrapper itself uses (below), and the archive it came from.
-- `notes/empty.db` — an empty notes store, remade every run. Hostess never holds the
-  real one: the run takes the Machine's published `notes/` instead.
+- `notes/` — left over from when every run made an empty notes store there; nothing
+  uses it since ADR 0051, and it can be deleted.
 - `log/nightly-<date>.log` — the whole run's output, the image build included.
 
 Files there are owned by Hostess's user, because the image's `app` user has the same
@@ -108,7 +110,7 @@ else of the host's environment does.
 ## Reaching the Machine
 
 Every call the run makes to the Machine goes through `flyctl ssh console`: reading its
-`GITHUB_SHA`, copying its `notes/`, and sending the build, which runs rsync with
+`GITHUB_SHA` and sending the build, which runs rsync with
 [`data/fly-rsh.sh`](../../data/fly-rsh.sh) as its remote shell. They are authorised by
 `FLY_API_TOKEN` in `nightly.env`, a token that can open SSH to the beeatlas app and
 nothing else (`flyctl tokens create ssh -a beeatlas`; listing apps with it is refused).
@@ -136,8 +138,8 @@ command as a script on standard input, `-C 'sh -s' < script.sh`; see
 Two identities, kept apart on purpose:
 
 - **`beeatlas-hostess-pipeline`**, in `nightly.env`: the nightly's backups. It reaches
-  the pipeline bucket and nothing else, not the bucket that holds the notes store's
-  backups.
+  the pipeline bucket and nothing else, not the bucket that holds the retired notes
+  store's backups.
 - **`rainhead`**, as the AWS profile `beeatlas-operator`: an operator running
   `cdk diff`/`cdk deploy` and rotating the `beeatlas-*` users' keys. Its policy,
   `beeatlas-operator` (`infra/lib/beeatlas-stack.ts`), allows assuming CDK's bootstrap
@@ -178,8 +180,7 @@ Two identities, kept apart on purpose:
 
 A host on trial beside one that publishes should start later than 03:00, with a timer
 drop-in setting another `OnCalendar=` (the trial used 04:30): the publishing run holds
-the Machine's publish lock while it finishes, and the trial copies the Machine's `notes/`
-under that lock, waiting at most ten minutes.
+the Machine's publish lock while it finishes.
 
 ## Running it
 

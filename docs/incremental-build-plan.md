@@ -1,6 +1,6 @@
 # Incrementalizing the build — notes live in seconds
 
-**Status:** proposal (not yet an ADR). **Scope confirmed with owner 2026-07-06:**
+**Status:** historical. Notes moved into git and the write layer was removed in 2026-12 ([ADR 0051](adr/0051-beeatlas-is-a-static-site.md)), so none of this applies. Was: proposal (not yet an ADR). **Scope confirmed with owner 2026-07-06:**
 the contribution that must go live in seconds is **notes** — fully: correct
 bylines and the no‑JS/first‑paint case, visible to *everyone*, not just the
 author who wrote it. Mechanism is open; litestream was floated.

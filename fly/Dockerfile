@@ -12,25 +12,20 @@
 # anything.
 #
 # The beeatlas Fly machine (ADR 0042, beeatlas-3je9): one image holding everything
-# the write API, a note save's publish and a deploy's render run on, pinned, so that
-# nothing on the machine is fetched or updated at runtime. The nightly is not among
+# the deploy's render and the finishing step of the nightly's publish run on, pinned,
+# so that nothing on the machine is fetched or updated at runtime. The nightly is not among
 # them: it runs on Hostess (ADR 0046), and the image carries none of the pipeline's
 # ingests, dbt or caches (beeatlas-uibw.7). What it holds:
 #
 #   node 26.12 and pnpm 11.22   the site build, with the root node_modules installed
 #   uv and CPython 3.14         data/.venv, synced from uv.lock with no dependency
-#                               group: the API, the notes store and its migrations,
-#                               the note harvest, and the notes backup (boto3: no
-#                               AWS CLI). data/pyproject.toml says what goes where.
+#                               group: the S3 helper (boto3: no AWS CLI) and the HTTP
+#                               client. data/pyproject.toml says what goes where.
 #   Stelis                      Racket and the compiled engine, out of the image
 #                               Stelis's own CI built from fly/stelis-commit, by the
 #                               digest in fly/stelis-digest (Stelis ADR 0017)
-#   the DuckDB CLI              with sqlite_scanner, through which Stelis reads the
-#                               notes store's keys (notes-digest.rkt): without it
-#                               every note save would harvest every species
+#   the DuckDB CLI              with sqlite_scanner, which Stelis launches
 #   rsync, flock                merge-swap.sh, the publish lock, Hostess's send
-#   supercronic                 the schedule (fly/crontab), under fly/start.sh
-#   Litestream                  the notes store's continuous replica (fly/litestream.yml)
 #   pmtiles                     data/publish-basemap.sh's verify and metadata reads
 #   Caddy                       the web server, with the serving policy in
 #                               fly/Caddyfile (beeatlas-zsi8)
@@ -42,12 +37,7 @@
 # below), so the code is unchanged and the root filesystem, which Fly caps near 8 GB
 # and throttles, carries only code and dependencies. Secrets are never baked: they
 # arrive as Fly secrets, which are environment variables, and both readers take them
-# from there (beeatlas-cjyz). The API reads INAT_CLIENT_ID, INAT_CLIENT_SECRET,
-# INAT_REDIRECT_URI and SESSION_SIGNING_KEY (api/config.py); Litestream reads
-# NOTES_REPLICA_URL and the replica's own key (fly/start.sh); the notes backup reads
-# NOTES_BACKUP_BUCKET and AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY (fly/crontab). A
-# staging app also sets BEEATLAS_STAGING_ORIGIN and VITE_NOTES_API_BASE_URL=<that
-# origin>/api.
+# from there (beeatlas-cjyz). The Machine's scripts read none now.
 #
 # Build args (fly/deploy.sh passes them):
 #   STELIS_SHA     the Stelis commit, from fly/stelis-commit
@@ -122,12 +112,8 @@ RUN /tmp/fetch/fetch.sh uv /tmp/uv.tgz \
  && rm /tmp/uv.tgz && uv --version
 RUN /tmp/fetch/fetch.sh duckdb /tmp/duckdb.tgz \
  && tar -xzf /tmp/duckdb.tgz -C /usr/local/bin duckdb && rm /tmp/duckdb.tgz && duckdb --version
-RUN /tmp/fetch/fetch.sh litestream /tmp/litestream.tgz \
- && tar -xzf /tmp/litestream.tgz -C /usr/local/bin litestream && rm /tmp/litestream.tgz && litestream version
 RUN /tmp/fetch/fetch.sh pmtiles /tmp/pmtiles.tgz \
  && tar -xzf /tmp/pmtiles.tgz -C /usr/local/bin pmtiles && rm /tmp/pmtiles.tgz && pmtiles version
-RUN /tmp/fetch/fetch.sh supercronic /usr/local/bin/supercronic \
- && chmod +x /usr/local/bin/supercronic && supercronic -version
 RUN /tmp/fetch/fetch.sh caddy /tmp/caddy.tgz \
  && tar -xzf /tmp/caddy.tgz -C /usr/local/bin caddy && rm /tmp/caddy.tgz && caddy version
 
@@ -157,8 +143,8 @@ ENV HOME=/home/app
 #
 # UV_NO_DEFAULT_GROUPS: the environment holds data/pyproject.toml's dependencies and
 # neither group, `pipeline` (dlt, dbt, the ingests) nor `dev`. Set for the whole
-# image, not only the sync, so that every `uv run` later (Stelis launches the note
-# harvest with a bare one) finds the environment already in sync rather than
+# image, not only the sync, so that every `uv run` later (Stelis launches its Python
+# tasks with a bare one) finds the environment already in sync rather than
 # reaching for the groups it lacks.
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv/python \
     UV_CACHE_DIR=/opt/uv/cache \
@@ -175,7 +161,7 @@ COPY --chown=app:app data/pyproject.toml data/uv.lock data/README.md ./
 RUN uv sync --frozen
 
 # sqlite_scanner for the DuckDB CLI, which would otherwise download it on the first
-# ATTACH of a SQLite file: Stelis reads the notes store's keys that way. It lands
+# ATTACH of a SQLite file, as Stelis's tests do. It lands
 # under app's ~/.duckdb/extensions, and DuckDB checks its signature when it loads it.
 # The gate (fly/offline-gate.sh) runs with no network, so an extension missing here
 # fails there rather than downloading quietly.
@@ -193,8 +179,9 @@ RUN pnpm install --frozen-lockfile
 # The base, plus what only the pipeline runs: the default dependency groups (dlt, dbt,
 # the ingests, and the integration gate's pytest), DuckDB's spatial extension for the
 # Python library, the pipeline's node tooling (mapshaper), flyctl for the calls to the
-# Machine, sqlite3 (Stelis's notes-digest test skips without it, and the nightly's gate
-# counts a skip as a failure), and tini. Everything the build writes lives under /data,
+# Machine, sqlite3 (Stelis's notes-digest test, still in the pinned engine, skips
+# without it, and the nightly's gate counts a skip as a failure), and tini.
+# Everything the build writes lives under /data,
 # which Hostess mounts from ~/beeatlas-nightly, laid out as the Machine's volume is.
 FROM base AS nightly
 USER root
@@ -270,9 +257,7 @@ EOF
 RUN ln -s /data/fly-home /home/app/.fly
 
 # The environment infra/hostess/nightly.sh used to export on the host. HOME stays
-# /home/app. NOTES_DB_PATH is an empty store, made afresh each run by
-# fly/nightly-entry.sh: Hostess never holds the real one (ADR 0046), and the run
-# takes the Machine's published notes/ instead. BEEATLAS_NIGHTLY_IMAGE lets
+# /home/app. BEEATLAS_NIGHTLY_IMAGE lets
 # data/nightly.sh run in a container, which it refuses in the Machine's image.
 ENV BEEATLAS_CONTAINER=1 \
     BEEATLAS_NIGHTLY_IMAGE=1 \
@@ -285,7 +270,6 @@ ENV BEEATLAS_CONTAINER=1 \
     EXPORT_DIR=/data/var/export \
     BASELINE_DIR=/data/var/baseline \
     DLT_DATA_DIR=/data/dlt \
-    NOTES_DB_PATH=/data/notes/empty.db \
     TZ=America/Los_Angeles
 ARG GITHUB_SHA
 RUN test -n "$GITHUB_SHA" || { echo "build-arg GITHUB_SHA is required: the build receipt and the clean geojsons stamp it, and the image holds no .git to read it from" >&2; exit 1; }
@@ -299,7 +283,7 @@ FROM base AS machine
 
 # The checkout itself (.dockerignore leaves out .git, node_modules, the beads
 # database and every path the volume owns), and the proof that Stelis loads the
-# beeatlas graph over it, which a note save builds a part of.
+# beeatlas graph over it.
 COPY --chown=app:app . /app/
 RUN raco make /app/stelis/beeatlas.rkt \
  && cd /opt/stelis && BEEATLAS_DIR=/app SOURCE_DATE_EPOCH=1700000000 racket src/main.rkt --project /app/stelis/beeatlas.rkt --help > /dev/null
@@ -318,9 +302,9 @@ RUN caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 #   /app/.cache          -> /data/cache        the build receipt (scripts/build-receipt.mjs)
 #   /app/_site           -> /data/site         the rendered site before merge-swap
 #
-# The rest is reached by the env below, the same contract data/publish-notes.sh and
-# data/publish-code.sh take: VAR_DIR for the export, the Stelis state and the publish
-# lock; SITE_ROOT for what Caddy serves; the notes store. fly/prepare-volume.sh
+# The rest is reached by the env below, the same contract data/publish-code.sh and
+# data/finish-publish.sh take: VAR_DIR for the export, the Stelis state and the publish
+# lock; SITE_ROOT for what Caddy serves. fly/prepare-volume.sh
 # creates them on first boot. /data/staging is where Hostess sends its build
 # (data/send-build.sh, ADR 0046), under /data/var/staging.lock; rsync creates it on
 # the first send.
@@ -335,8 +319,8 @@ RUN ln -s /data/cache /app/.cache \
 # image is the deploy. data/nightly.sh refuses to run in it.
 # pnpm_config_verify_deps_before_run: pnpm 11 checks node_modules against the
 # lockfile before every `pnpm run`. Here they were installed --frozen-lockfile above
-# and nothing changes them, so the answer is always "up to date"; asking cost a note
-# save 1.8 s, measured on the Machine (beeatlas-gcdo.2). Set after the installs on
+# and nothing changes them, so the answer is always "up to date"; asking cost a render
+# 1.8 s, measured on the Machine (beeatlas-gcdo.2). Set after the installs on
 # purpose.
 ENV BEEATLAS_CONTAINER=1 \
     pnpm_config_verify_deps_before_run=false \
@@ -345,15 +329,13 @@ ENV BEEATLAS_CONTAINER=1 \
     VAR_DIR=/data/var \
     STELIS_STATE_DIR=/data/var/stelis \
     EXPORT_DIR=/data/var/export \
-    NOTES_DB_PATH=/data/notes/notes.db \
-    SERVE_PORT=8081 \
     TZ=America/Los_Angeles
 ARG GITHUB_SHA
 RUN test -n "$GITHUB_SHA" || { echo "build-arg GITHUB_SHA is required: the build receipt and the clean geojsons stamp it, and the image holds no .git to read it from" >&2; exit 1; }
 ENV GITHUB_SHA=${GITHUB_SHA}
 
 # The Machine's one process (beeatlas-ryli): fly/start.sh lays out the volume as
-# root, then runs Caddy, the API and the schedule as app.
+# root, then runs Caddy and the deploy's render as app.
 WORKDIR /app
 USER root
 CMD ["/app/fly/start.sh"]

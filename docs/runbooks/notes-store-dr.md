@@ -1,5 +1,7 @@
 # Notes Store — Disaster Recovery Runbook
 
+> **RETIRED 2026-12-21.** The notes store, its API, Litestream and the hourly snapshot were removed when notes moved into git ([ADR 0051](../adr/0051-beeatlas-is-a-static-site.md)). Notes now live in `content/notes/`, and git is their backup. The store's final snapshot, with every note, revision and removed note and the one user, is `archive/notes_20261221_161309.db.gz` in the authoritative backup bucket (the `BackupBucketName` output of the CDK stack); gunzip it and open it with `sqlite3`. Kept for the history.
+
 **Covers:** STORE-03 (restore drill) + STORE-04 (nightly-isolation proof)
 **Phase:** 177 (Authoritative Store, Migrations & Backup/DR)
 **Related:** [ADR 0002 — Derived vs Authoritative Artifacts](../adr/0002-derived-vs-authoritative-artifacts.md)

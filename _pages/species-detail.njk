@@ -1,8 +1,6 @@
 ---
 pagination:
-  # detailList, not speciesList: identical in a full build, narrowed to the
-  # touched canonical_names in a scoped render (beeatlas-4oa).
-  data: species.detailList
+  data: species.speciesList
   size: 1
   alias: sp
 permalink: "/species/{{ sp.slug }}/"
@@ -94,15 +92,12 @@ layout: default.njk
   </div>
 
   <div class="species-hero">
-    {# Left column: community notes, then the textual facts.
-       The baked #notes section and the <bee-notes> island must stay adjacent:
-       the island hides #notes by id and renders its author view in its own
-       position, so separating them would put the two views in different places. #}
+    {# Left column: notes (content/notes/, ADR 0051), then the textual facts. #}
     <div class="hero-meta">
       {%- set notesForSpecies = notes[sp.canonical_name] -%}
       {%- if notesForSpecies and notesForSpecies.length > 0 -%}
       <section class="notes-section" id="notes">
-        <h2 class="notes-heading">Community notes</h2>
+        <h2 class="notes-heading">Notes</h2>
         <div class="note-list">
           {%- for note in notesForSpecies -%}
           <article class="note" data-note-id="{{ note.id }}">
@@ -123,12 +118,6 @@ layout: default.njk
         </div>
       </section>
       {%- endif -%}
-      <bee-notes id="notes-el"></bee-notes>
-      <script>customElements.whenDefined('bee-notes').then(function(){
-      var el = document.getElementById('notes-el');
-      el.canonicalName = {{ sp.canonical_name | dump | safe }};
-      el.bakedNotes = {{ (notes[sp.canonical_name] or []) | dump | safe }};
-    });</script>
       {%- set hasSociality  = sp.sociality -%}
       {%- set hasDiet       = sp.diet_breadth -%}
       {%- set hasNesting    = sp.nesting -%}

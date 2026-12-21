@@ -1,6 +1,6 @@
 # Deploy the beeatlas Fly app (beeatlas-z1b3, ADR 0042): build the image on Fly's
 # remote builder, then switch the one Machine to it under the publish lock
-# (fly/deploy.sh), so a deploy never stops a nightly or a note publish mid-flight.
+# (fly/deploy.sh), so a deploy never stops the nightly's finishing step mid-flight.
 #
 # Every push to main deploys, since the Fly app took over production at the cutover
 # (beeatlas-j65i, 2026-10-23). Run it by hand to redeploy without a commit.

@@ -1,21 +1,17 @@
 # Operating the Fly Machine
 
 The beeatlas Fly app is one Machine with one volume ([ADR 0042](../adr/0042-beeatlas-moves-to-fly-as-one-stateful-machine.md)).
-Its one process is [`fly/start.sh`](../../fly/start.sh), which runs Caddy, the write API
-and the schedule side by side. This page is what an operator needs that the scripts
-don't say on their own.
+Its one process is [`fly/start.sh`](../../fly/start.sh), which runs Caddy and a
+watchdog, and renders the site after a deploy. Since 2026-12-21 it holds no notes store
+and runs no API or schedule: notes are files in git
+([ADR 0051](../adr/0051-beeatlas-is-a-static-site.md)). This page is what an operator
+needs that the scripts don't say on their own.
 
 ## What runs, and when
 
-- **Caddy** serves the site, the basemap tiles and the API's host
+- **Caddy** serves the site and the basemap tiles
   ([`fly/Caddyfile`](../../fly/Caddyfile)). If it exits or stops answering `/healthz`,
   the Machine stops and Fly restarts it.
-- **The write API** runs when `API_ENABLED` is set (`fly.toml`), under Litestream,
-  which replicates the notes store continuously
-  ([notes-store-dr.md §6](notes-store-dr.md#6-litestream-continuous-replication-on-fly)).
-  If it exits it is restarted after ten seconds, and the site keeps serving meanwhile.
-- **The schedule** ([`fly/crontab`](../../fly/crontab)) runs the notes snapshot hourly.
-  The nightly has run on Hostess since 2026-11-03 (below).
 - **Hostess's nightly** ([ADR 0046](../adr/0046-the-nightly-runs-on-hostess-and-the-machine-keeps-the-interactive-parts.md),
   [hostess-nightly.md](hostess-nightly.md)) reaches the Machine over Fly SSH. It sends
   its build to `/data/staging` under `/data/var/staging.lock`, and, once the cutover has
@@ -32,23 +28,21 @@ don't say on their own.
 
 ## Logs
 
-Fly's log keeps only a start line and an end line for each scheduled job. The full
-output is on the volume, one file a day per job, kept 30 days:
+The deploy render's output is on the volume, one file a day, kept 30 days:
 
 ```sh
 fly ssh console -C 'ls /data/log'
-fly ssh console -C 'tail -n 50 /data/log/notes-backup-2026-11-03.log'
 ```
 
 The nightly's log is on Hostess, `~/beeatlas-nightly/log/nightly-<date>.log`, and holds
 the finishing step's output too. `/data/log/nightly-*.log` stops at 2026-11-03.
 
-## Running a job by hand
+## Running a command by hand
 
-Jobs run as `app`, never root, so files on the volume stay `app`'s:
+Run commands as `app`, never root, so files on the volume stay `app`'s:
 
 ```sh
-fly ssh console -C 'setpriv --reuid=app --regid=app --init-groups /app/fly/logged.sh notes-backup /app/data/.venv/bin/python /app/data/backup_notes.py'
+fly ssh console -C 'setpriv --reuid=app --regid=app --init-groups /app/fly/logged.sh deploy-render bash /app/data/publish-code.sh'
 ```
 
 Over Fly SSH, `HOME` stays `/root` after `setpriv`, and `app` cannot read it. Anything
@@ -56,28 +50,28 @@ that looks under `~`, such as DuckDB's extensions or nvm, needs `env HOME=/home/
 before the command; `data/finish-publish.sh` sets it itself. And `-C` runs no shell: send
 anything longer than one command as a script, `-C '… sh -s' < script.sh`.
 
-The nightly cannot run here. The image holds only what serving, the API, a note save
-and a deploy's render need: no dbt, no ingests, no DuckDB of the pipeline's and none of
+The nightly cannot run here. The image holds only what serving and a deploy's render
+need: no dbt, no ingests, no DuckDB of the pipeline's and none of
 its caches (`beeatlas-uibw.7`), and `data/nightly.sh` refuses to start in it. To run the
 nightly now, start it on Hostess ([hostess-nightly.md](hostess-nightly.md#running-it)).
 [`fly/offline-gate.sh`](../../fly/offline-gate.sh) runs the Machine's own work in the
-image, with no network, against a copy of an export: a deploy's render, then a note
-save. Run it before changing what the image installs.
+image, with no network, against a copy of an export: a deploy's render. Run it before
+changing what the image installs.
 
 ## Stopping
 
 `fly machine stop`, a deploy, and Fly's own restarts all send SIGTERM and allow
-`kill_timeout`, 300 seconds, before SIGKILL. The schedule is stopped first, then the
-API, and Caddy last. A publish cut off part way leaves a site that serves
-(`data/merge-swap.sh`); a finishing step cut off after it began installing has withdrawn
-the build receipt, so the next note save renders in full.
+`kill_timeout`, 300 seconds, before SIGKILL. The watchdog is stopped first, and Caddy
+last. A publish cut off part way leaves a site that serves (`data/merge-swap.sh`); a
+finishing step cut off after it began installing has withdrawn the build receipt, so
+the next deploy renders in full.
 
 ## Deploying
 
 Deploys run [`fly/deploy.sh`](../../fly/deploy.sh), from the **Fly deploy** workflow
 (by hand until cutover) or locally. It builds the image on Fly's builder, then takes
-the publish lock on the Machine before replacing it. A running publish (a note save, or
-the finishing step of Hostess's nightly) therefore finishes first, and none can start
+the publish lock on the Machine before replacing it. A running publish (the finishing
+step of Hostess's nightly) therefore finishes first, and none can start
 during the switch. A deploy that lands while Hostess is building makes that night's
 build fail its check on the Machine, and Hostess builds again at the new commit. The new Machine's first boot re-renders the site under the
 same lock.

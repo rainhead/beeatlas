@@ -60,19 +60,17 @@ const SITE = join(ROOT, '_site');
 // whether those chunks would come out the same.
 //
 // The `.env*` files are here because Vite bakes `VITE_*` values INTO the chunks:
-// VITE_DATA_BASE_URL (src/manifest.ts), VITE_NOTES_API_BASE_URL (src/auth-client.ts).
-// They are gitignored, which is exactly why they are easy to forget — and forgetting
-// them is expensive: move the notes API and, with an unchanged src/, this gate would
-// skip every night while the live site kept calling the old host. The feature breaks,
-// the build stays green, and cause and effect are weeks apart. A missing file hashes
-// as absent (walk returns []), so listing variants that do not exist here is free and
-// survives someone adding one.
+// VITE_DATA_BASE_URL (src/manifest.ts). They are gitignored, which is exactly why
+// they are easy to forget — and forgetting them is expensive: move the data host and,
+// with an unchanged src/, this gate would skip every night while the live site kept
+// calling the old host. The feature breaks, the build stays green, and cause and
+// effect are weeks apart. A missing file hashes as absent (walk returns []), so
+// listing variants that do not exist here is free and survives someone adding one.
 //
 // The same values can also come from the process environment, which Vite reads
 // ahead of every .env file, so fingerprint() hashes each VITE_* variable it finds
-// there too. The Fly staging host set VITE_NOTES_API_BASE_URL that way: when the
-// cutover removed it, the files were unchanged and this gate would have kept
-// shipping a bundle that called the staging API (beeatlas-j65i).
+// there too: a variable set in the environment and later removed leaves the files
+// unchanged, and this gate would keep shipping the old bundle.
 //
 // VITE_MAPBOX_TOKEN was the original example here and is gone: the basemap is
 // self-hosted as of beeatlas-q73 and no renderer asset sits behind a key.

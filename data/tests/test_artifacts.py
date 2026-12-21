@@ -64,9 +64,7 @@ def _write_toml(tmp_path, content: str):
 # ---------------------------------------------------------------------------
 
 def test_load_returns_21_artifacts():
-    """Loader returns 21 artifacts from the real contract (notes retired,
-    beeatlas-6x9: the per-species notes/ dir is a build-time export with no
-    manifest presence, so it has no artifacts.toml entry; taxon_presence added
+    """Loader returns 21 artifacts from the real contract (taxon_presence added
     by beeatlas-0of.2; occurrence_trust added by beeatlas-nyr; ecoregions_l4 by
     beeatlas-8gcw)."""
     spec = load()

@@ -1,6 +1,6 @@
 """merge-swap copies only new data files and keeps the age-prune honest (beeatlas-gcdo.2).
 
-A note save used to spend about 9 s recopying ~140 MB of _site/data to the volume,
+A publish used to spend about 9 s recopying ~140 MB of _site/data to the volume,
 because postbuild-data rewrites every file with a fresh mtime and `rsync -a` takes a
 new mtime as a change. The data files are named by a hash of their content, so
 merge-swap now copies only names that are new, and refreshes the mtime of the live
@@ -129,10 +129,10 @@ def test_pages_and_manifest_are_swapped(layout):
     assert (root / "data" / "manifest.json").read_text() == '{"new": true}'
 
 
-@pytest.mark.parametrize("page", ["build-log.html", "build-log-notes.html"])
-def test_the_operator_pages_written_beside_the_site_survive_the_page_swap(layout, page):
-    """Neither is in _site: the nightly's is sent from Hostess, the note saves' copied by
-    data/publish-notes.sh (ADR 0046). The page tree's --delete must leave both."""
+@pytest.mark.parametrize("page", ["build-log.html"])
+def test_the_operator_page_written_beside_the_site_survives_the_page_swap(layout, page):
+    """It is not in _site: the nightly's is sent from Hostess (ADR 0046). The page
+    tree's --delete must leave it."""
     repo, root = layout
     write(root / page, "the operator page")
     assert run(repo, root).returncode == 0

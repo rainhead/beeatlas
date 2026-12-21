@@ -1,6 +1,6 @@
 // Species-page photo gallery: main image + thumbnail strip + lightbox.
 //
-// Progressive enhancement, following the bee-notes island pattern: the
+// Progressive enhancement: the
 // Nunjucks template bakes one <figure> per photo inside this element, so a
 // reader without JS sees every photo with its own attribution. On upgrade we
 // read those figures, replace them with the interactive gallery, and keep the

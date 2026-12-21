@@ -49,6 +49,6 @@
                  "no usable reference at ~a, so place-maps, species-maps and feeds were not checked (a build with --export-dir fills one; set STELIS_REFERENCE_DIR to it)"
                  reference)])
 
-;; There is deliberately no notes/ arm here: the build runs that identity check
+;; There is deliberately no store-keyed arm here: the build runs that identity check
 ;; itself after every clean run of the producer (ADR 0016 D7), and as a pre-build
 ;; test it was wrong on the nightly hosts (see the commit that removed it, st-cip).

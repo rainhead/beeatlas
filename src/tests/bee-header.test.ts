@@ -213,212 +213,30 @@ describe('bee-header: installing is a row in the account menu, not a header butt
   });
 });
 
-describe('178-07: bee-header sign-in / whoami / sign-out', () => {
-  let el: HTMLElement & { authState: unknown; updateComplete: Promise<boolean>; shadowRoot: ShadowRoot };
+describe('bee-header app menu', () => {
+  let el: HTMLElement & { updateComplete: Promise<boolean>; shadowRoot: ShadowRoot };
 
   afterEach(() => {
-    if (el && el.isConnected) {
-      el.remove();
-    }
+    if (el && el.isConnected) el.remove();
   });
 
-  // beeatlas-j96: sign-in is no longer a standalone header button — it is a row
-  // inside the one account/status menu, which renders in both auth states.
-  const _popoverSignIn = (el: { shadowRoot: ShadowRoot }): HTMLButtonElement =>
-    [...el.shadowRoot.querySelectorAll('.account-popover button')]
-      .find((b) => /sign in/i.test(b.textContent || '')) as HTMLButtonElement;
+  test('the menu button opens a menu with the source link and no sign-in or sign-out row', async () => {
+    await import('../bee-header.ts');
+    el = document.createElement('bee-header') as any;
+    document.body.appendChild(el);
+    await el.updateComplete;
 
-  const _openMenu = async (el: any) => {
-    const btn = el.shadowRoot!.querySelector('.account-btn') as HTMLButtonElement;
+    const btn = el.shadowRoot.querySelector('.account-btn') as HTMLButtonElement;
     expect(btn).not.toBeNull();
+    expect(btn.getAttribute('aria-label')).toBe('App menu');
+    expect(el.shadowRoot.querySelector('.account-popover')).toBeNull();
+
     btn.click();
     await el.updateComplete;
-  };
-
-  test('menu offers "Sign in with iNaturalist" when authState is null', async () => {
-    await import('../bee-header.ts');
-    el = document.createElement('bee-header') as any;
-    document.body.appendChild(el);
-    await el.updateComplete;
-    await _openMenu(el);
-
-    expect(_popoverSignIn(el)).not.toBeUndefined();
-    expect(_popoverSignIn(el).textContent).toContain('Sign in with iNaturalist');
-    expect(el.shadowRoot!.querySelector('.account-popover')!.textContent)
-      .not.toMatch(/Sign out/i);
-  });
-
-  test('menu offers "Sign in with iNaturalist" when authState.authenticated is false', async () => {
-    await import('../bee-header.ts');
-    el = document.createElement('bee-header') as any;
-    (el as any).authState = { authenticated: false, verified: true };
-    document.body.appendChild(el);
-    await el.updateComplete;
-    await _openMenu(el);
-
-    expect(_popoverSignIn(el)).not.toBeUndefined();
-  });
-
-  test('dispatches a composed+bubbling sign-in event on click', async () => {
-    await import('../bee-header.ts');
-    el = document.createElement('bee-header') as any;
-    document.body.appendChild(el);
-    await el.updateComplete;
-    await _openMenu(el);
-
-    const handler = vi.fn();
-    document.addEventListener('sign-in', handler);
-    _popoverSignIn(el).click();
-    document.removeEventListener('sign-in', handler);
-
-    expect(handler).toHaveBeenCalledTimes(1);
-    const event = handler.mock.calls[0]?.[0] as CustomEvent;
-    expect(event.composed).toBe(true);
-    expect(event.bubbles).toBe(true);
-  });
-
-  const _popoverSignOut = (el: { shadowRoot: ShadowRoot }): HTMLButtonElement =>
-    [...el.shadowRoot.querySelectorAll('.account-popover button')]
-      .find((b) => /sign out/i.test(b.textContent || '')) as HTMLButtonElement;
-
-  test('shows an account button; its popover carries username + allowlisted badge + sign-out', async () => {
-    await import('../bee-header.ts');
-    el = document.createElement('bee-header') as any;
-    (el as any).authState = { authenticated: true, verified: true, login: 'someuser', role: 'author', isAuthor: true };
-    document.body.appendChild(el);
-    await el.updateComplete;
-
-    const acct = el.shadowRoot!.querySelector('.account-btn') as HTMLButtonElement;
-    expect(acct).not.toBeNull();
-    expect(acct.getAttribute('aria-label')).toContain('someuser');
-    expect(el.shadowRoot!.querySelector('.account-popover')).toBeNull();
-
-    acct.click();
-    await el.updateComplete;
-    const popover = el.shadowRoot!.querySelector('.account-popover')!;
+    const popover = el.shadowRoot.querySelector('.account-popover')!;
     expect(popover).not.toBeNull();
-    expect(popover.textContent).toContain('someuser');
-    const badge = popover.querySelector('.whoami-badge')!;
-    expect(badge.textContent).toContain('Author');
-    expect(badge.classList.contains('whoami-badge--author')).toBe(true);
-    expect(_popoverSignOut(el)).toBeTruthy();
-  });
-
-  test('account popover shows "Not an editor" badge when authenticated but not allowlisted', async () => {
-    await import('../bee-header.ts');
-    el = document.createElement('bee-header') as any;
-    (el as any).authState = { authenticated: true, verified: true, login: 'guestuser', role: null, isAuthor: false };
-    document.body.appendChild(el);
-    await el.updateComplete;
-
-    (el.shadowRoot!.querySelector('.account-btn') as HTMLButtonElement).click();
-    await el.updateComplete;
-    const badge = el.shadowRoot!.querySelector('.account-popover .whoami-badge')!;
-    expect(badge).not.toBeNull();
-    expect(badge.textContent).toContain('Not an editor');
-    expect(badge.classList.contains('whoami-badge--guest')).toBe(true);
-  });
-
-  // beeatlas-1dc: an unverified identity is a signed-IN state — it must not
-  // render as the Sign in button an offline cold start used to show.
-  test('an unverified identity still renders as signed in, with a note and no remote avatar', async () => {
-    await import('../bee-header.ts');
-    el = document.createElement('bee-header') as any;
-    (el as any).authState = {
-      authenticated: true, verified: false, login: 'someuser',
-      role: 'author', isAuthor: true, iconUrl: 'https://static.inaturalist.org/x.jpg',
-    };
-    document.body.appendChild(el);
-    await el.updateComplete;
-
-    const acct = el.shadowRoot!.querySelector('.account-btn') as HTMLButtonElement;
-    expect(acct.getAttribute('aria-label')).toContain('someuser');
-    // The avatar is the only networked part of the identity; requesting it is
-    // exactly the doomed request the offline path exists to avoid.
-    expect(el.shadowRoot!.querySelector('.account-avatar')).toBeNull();
-
-    acct.click();
-    await el.updateComplete;
-    const popover = el.shadowRoot!.querySelector('.account-popover')!;
-    expect(popover.textContent).toContain('someuser');
-    expect(popover.querySelector('.whoami-badge')!.textContent).toContain('Author');
-    expect(popover.querySelector('.menu-identity__note')).not.toBeNull();
-    // Sign-out stays reachable: dismissing a session you cannot confirm is the
-    // one action that must not require the network.
-    expect(_popoverSignOut(el)).toBeTruthy();
-  });
-
-  test('a verified identity renders the avatar and no unverified note', async () => {
-    await import('../bee-header.ts');
-    el = document.createElement('bee-header') as any;
-    (el as any).authState = {
-      authenticated: true, verified: true, login: 'someuser',
-      role: 'author', isAuthor: true, iconUrl: 'https://static.inaturalist.org/x.jpg',
-    };
-    document.body.appendChild(el);
-    await el.updateComplete;
-
-    expect(el.shadowRoot!.querySelector('.account-avatar')).not.toBeNull();
-    (el.shadowRoot!.querySelector('.account-btn') as HTMLButtonElement).click();
-    await el.updateComplete;
-    expect(el.shadowRoot!.querySelector('.menu-identity__note')).toBeNull();
-  });
-
-  // The inlined avatar (api/avatar.py) is what makes the picture local, so the
-  // rule that hid it offline no longer applies to it.
-  test('an unverified identity DOES render the inlined avatar — a data: URL makes no request', async () => {
-    await import('../bee-header.ts');
-    const data = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
-    el = document.createElement('bee-header') as any;
-    (el as any).authState = {
-      authenticated: true, verified: false, login: 'someuser',
-      role: 'author', isAuthor: true,
-      iconUrl: 'https://static.inaturalist.org/x.jpg',
-      iconData: data,
-    };
-    document.body.appendChild(el);
-    await el.updateComplete;
-
-    const img = el.shadowRoot!.querySelector('.account-avatar') as HTMLImageElement;
-    expect(img, 'the avatar should survive going offline now').not.toBeNull();
-    // …and specifically from the inlined copy. Rendering iconUrl here would be
-    // the doomed cross-origin request all over again.
-    expect(img.getAttribute('src')).toBe(data);
-  });
-
-  test('a verified identity prefers the inlined avatar over the remote URL', async () => {
-    await import('../bee-header.ts');
-    const data = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
-    el = document.createElement('bee-header') as any;
-    (el as any).authState = {
-      authenticated: true, verified: true, login: 'someuser', role: 'author', isAuthor: true,
-      iconUrl: 'https://static.inaturalist.org/x.jpg', iconData: data,
-    };
-    document.body.appendChild(el);
-    await el.updateComplete;
-
-    // Same bytes either way, but one of them costs a request on every load.
-    expect((el.shadowRoot!.querySelector('.account-avatar') as HTMLImageElement).getAttribute('src')).toBe(data);
-  });
-
-  test('dispatches a composed+bubbling sign-out event from the account popover', async () => {
-    await import('../bee-header.ts');
-    el = document.createElement('bee-header') as any;
-    (el as any).authState = { authenticated: true, verified: true, login: 'someuser', role: 'author', isAuthor: true };
-    document.body.appendChild(el);
-    await el.updateComplete;
-
-    (el.shadowRoot!.querySelector('.account-btn') as HTMLButtonElement).click();
-    await el.updateComplete;
-
-    const handler = vi.fn();
-    document.addEventListener('sign-out', handler);
-    _popoverSignOut(el).click();
-    document.removeEventListener('sign-out', handler);
-
-    expect(handler).toHaveBeenCalledTimes(1);
-    const event = handler.mock.calls[0]?.[0] as CustomEvent;
-    expect(event.composed).toBe(true);
-    expect(event.bubbles).toBe(true);
+    expect(popover.textContent).toContain('Source code');
+    expect(popover.textContent).not.toMatch(/sign in|sign out/i);
+    expect(el.shadowRoot.querySelector('.account-avatar')).toBeNull();
   });
 });
