@@ -54,9 +54,10 @@ export class BeeAtlasStack extends cdk.Stack {
     }
 
     // The Fly app's certificates, issued before DNS moves (beeatlas-j65i): Fly answers
-    // each name's ACME DNS challenge through this CNAME, so beeatlas.net, www and api
+    // each name's ACME DNS challenge through this CNAME, so beeatlas.net and www
     // have valid certificates on Fly the moment the A/AAAA records point there.
-    for (const host of ['', 'www.', 'api.']) {
+    // api.beeatlas.net, the write API's host, was retired with notes (ADR 0051).
+    for (const host of ['', 'www.']) {
       new route53.CnameRecord(this, `FlyAcme${host ? host.slice(0, -1) : 'Apex'}`, {
         zone: netZone,
         recordName: `_acme-challenge.${host}beeatlas.net`,
@@ -64,24 +65,8 @@ export class BeeAtlasStack extends cdk.Stack {
       });
     }
 
-    // ── Route 53 records: api.beeatlas.net → the Fly app (the write API) ──
-    // The same Machine as the site: Caddy routes the api host to Waitress, and
-    // Fly holds its certificate. Until the cutover it was maderas, through
-    // Apache mod_proxy_http with a certbot certificate. Never `cdk destroy`
-    // (memory project_cdk_stack_composition).
-    new route53.ARecord(this, 'ApiA', {
-      zone: netZone,
-      recordName: 'api',
-      ttl: cutoverTtl,
-      target: route53.RecordTarget.fromIpAddresses(flyIpv4),
-    });
-    // Dual-stack on Fly, like the apex; on maderas api was IPv4-only.
-    new route53.AaaaRecord(this, 'ApiAAAA', {
-      zone: netZone,
-      recordName: 'api',
-      ttl: cutoverTtl,
-      target: route53.RecordTarget.fromIpAddresses(flyIpv6),
-    });
+    // api.beeatlas.net served the write API on the same Machine until notes moved
+    // into git (ADR 0051). The name is retired.
 
     // beeline.beeatlas.net pointed at maderas until 2026-10-24, latterly only to
     // redirect to beeline.fly.dev. The name is retired: Beeline answers at its
@@ -189,37 +174,13 @@ function handler(event) {
 
     new cdk.CfnOutput(this, 'BackupBucketName', {
       value: backupBucket.bucketName,
-      description: 'Authoritative backup bucket → NOTES_BACKUP_BUCKET on the Fly app',
+      description: 'Authoritative backup bucket: the retired notes store\'s snapshots, replica and final archive (ADR 0051)',
     });
 
-    // The notes store's continuous replica (beeatlas-lwqi): Litestream on the Fly
-    // Machine, under replica/ in the same bucket. Its own user, because Litestream must
-    // DELETE (it retires WAL segments and old snapshots), which the pipeline user is
-    // deliberately denied above. The grant is that prefix and nothing else; the bucket's
-    // versioning keeps anything deleted there for 180 days, so a wrong retention setting
-    // or a leaked key is recoverable. Its key is created by hand and set as the Fly
-    // secrets NOTES_REPLICA_AWS_ACCESS_KEY_ID / _SECRET_ACCESS_KEY, which fly/start.sh
-    // hands to Litestream alone.
-    const NOTES_REPLICA_PREFIX = 'replica';
-    // The bucket's lifecycle leaves replica/'s current objects alone (above).
-    const notesReplicaWriter = new iam.User(this, 'NotesReplicaWriter', { userName: 'beeatlas-notes-replica' });
-    notesReplicaWriter.addToPolicy(new iam.PolicyStatement({
-      sid: 'ListReplica',
-      effect: iam.Effect.ALLOW,
-      actions: ['s3:ListBucket'],
-      resources: [backupBucket.bucketArn],
-      conditions: { StringLike: { 's3:prefix': [`${NOTES_REPLICA_PREFIX}/*`, NOTES_REPLICA_PREFIX] } },
-    }));
-    notesReplicaWriter.addToPolicy(new iam.PolicyStatement({
-      sid: 'KeepReplica',
-      effect: iam.Effect.ALLOW,
-      actions: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject'],
-      resources: [backupBucket.arnForObjects(`${NOTES_REPLICA_PREFIX}/*`)],
-    }));
-    new cdk.CfnOutput(this, 'NotesReplicaWriterName', {
-      value: notesReplicaWriter.userName,
-      description: "The Fly Machine's Litestream identity: the notes store's replica under replica/ (beeatlas-lwqi)",
-    });
+    // The notes store's Litestream replica wrote under replica/ with a user of its own
+    // (beeatlas-notes-replica) until notes moved into git (ADR 0051). The user is gone;
+    // the replica's last files stay under replica/, and the store's final snapshot is
+    // under archive/, which no lifecycle rule expires.
 
     // ── Pipeline Backup Bucket (Model Y step D, st-pry) ───────────────────
     // Offsite DR for the nightly's working state: the DuckDB (persistent at
