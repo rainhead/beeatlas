@@ -195,7 +195,7 @@ bash ~/beeatlas-nightly/nightly.sh --code                 # or: --rollback <kept
   data-dependent JS tests and the build, then uploads. A change that needs a new or
   reshaped export has to go out with the nightly instead.
 - **`--rollback <kept site>`** uploads one of the sites in `~/beeatlas-nightly/sites/`
-  again (without a name, it lists them). It takes the site back whole, its data
+  again (`ls` that folder for their names; a name it does not hold lists them). It takes the site back whole, its data
   included, to that publish. The next nightly or code publish replaces it, so after a
   rollback for a bad change, revert the change on `main` before 03:00. A code publish
   after a rollback still renders against the newest export, not the rolled-back one.

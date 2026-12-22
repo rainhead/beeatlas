@@ -61,6 +61,27 @@ def test_a_new_export_replaces_the_kept_one_whole(tmp_path):
     assert not (var / "published-export.old").exists()
 
 
+def test_an_export_left_only_as_old_is_put_back(tmp_path):
+    # A run stopped between moving the kept export aside and moving the new one in.
+    var = tmp_path / "var"
+    write(var / "published-export.old/occurrences.db", "rows")
+    keep(var / "published-export", site(tmp_path / "site", "e"), var, tmp_path / "sites")
+
+    assert (var / "published-export/occurrences.db").read_text() == "rows"
+
+
+def test_a_relative_sites_folder_still_links(tmp_path):
+    export = write(tmp_path / "export/x", "x").parent
+    for n in (1, 2):
+        subprocess.run(
+            ["bash", str(KEEP), str(export), str(site(tmp_path / f"s{n}", f"b{n}")), "var", "sites"],
+            cwd=tmp_path, check=True, capture_output=True,
+        )
+    old, new = kept(tmp_path / "sites")
+    db = "data/occurrences-0123456789ab.db"
+    assert (old / db).stat().st_ino == (new / db).stat().st_ino
+
+
 def test_the_kept_export_is_left_alone_when_it_is_the_one_given(tmp_path):
     # A code publish renders against the kept export, then calls this with it.
     var = tmp_path / "var"
