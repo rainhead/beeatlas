@@ -25,8 +25,11 @@ class FakeBucket:
         self.objects: dict[str, dict] = {}
         self.log: list[tuple[str, str]] = []
         self.unreadable: set[str] = set()
+        self.fail_on: set[str] = set()
 
     def put(self, entry):
+        if entry.key in self.fail_on:
+            raise OSError(f"network down at {entry.key}")
         self.objects[entry.key] = {
             "md5": publish_r2._md5(entry.source),
             "type": entry.content_type,
@@ -139,6 +142,21 @@ def test_refuses_what_it_cannot_publish_safely(tmp_path, rel, reason):
         plan_site(site)
 
 
+def test_refuses_a_brotli_sibling_that_is_a_link(tmp_path):
+    site = make_site(tmp_path)
+    outside = write(tmp_path, "outside.br", "not ours")
+    br = site / f"data/occurrences-{H1}.db.br"
+    br.unlink()
+    br.symlink_to(outside)
+    with pytest.raises(PublishError, match="no .br sibling"):
+        plan_site(site)
+
+
+def test_refuses_a_publish_folder_in_the_site(tmp_path):
+    with pytest.raises(PublishError, match="publish lists"):
+        plan_site(make_site(tmp_path, extra={".publish/x.json": "{}"}))
+
+
 def test_refuses_a_hashed_data_file_without_brotli(tmp_path):
     site = make_site(tmp_path)
     (site / f"data/occurrences-{H1}.db.br").unlink()
@@ -193,19 +211,42 @@ def test_only_changed_files_are_uploaded(tmp_path):
 def test_after_an_interrupted_publish_the_next_uploads_again(tmp_path):
     bucket = FakeBucket()
     run(make_site(tmp_path / "a"), bucket)
-    site_b = make_site(tmp_path / "b", page_text="revised")
-
-    def fail(entry):
-        raise OSError("network down")
-
-    real_put = bucket.put
-    bucket.put = fail
+    site_b = make_site(tmp_path / "b", page_text="revised", extra={"sw.js": "precache B"})
+    bucket.fail_on = {"sw.js"}
     with pytest.raises(OSError):
         run(site_b, bucket, now=T0 + timedelta(days=1))
-    bucket.put = real_put
+    bucket.fail_on = set()
     bucket.log.clear()
     run(site_b, bucket, now=T0 + timedelta(days=2))
     assert "species/Bombus/caliginosus/index.html" in bucket.puts()
+
+
+def test_after_an_interrupted_publish_an_older_build_is_uploaded_again(tmp_path):
+    """A completes; B uploads its page and index.html, then stops before sw.js; C is A
+    again (a revert, or a kept _site). C must put A's files back, not trust A's list."""
+    bucket = FakeBucket()
+    site_a = make_site(tmp_path / "a")
+    run(site_a, bucket)
+    site_b = make_site(tmp_path / "b", page_text="revised", extra={"index.html": "<html>shell B</html>", "sw.js": "precache B"})
+    bucket.fail_on = {"sw.js"}
+    with pytest.raises(OSError):
+        run(site_b, bucket, now=T0 + timedelta(days=1))
+    bucket.fail_on = set()
+    assert bucket.objects["index.html"]["body"] == b"<html>shell B</html>"
+    bucket.log.clear()
+    run(site_a, bucket, now=T0 + timedelta(days=2))
+    # B listed these three differently; sw.js never reached the bucket, but uploading
+    # A's again costs nothing
+    assert sorted(bucket.puts()) == ["index.html", "species/Bombus/caliginosus/index.html", "sw.js"]
+    assert bucket.objects["index.html"]["body"] == b"<html>shell</html>"
+
+
+def test_a_failed_phase_stops_the_later_phases(tmp_path):
+    bucket = FakeBucket()
+    bucket.fail_on = {"species/Bombus/caliginosus/index.html"}
+    with pytest.raises(OSError):
+        run(make_site(tmp_path), bucket)
+    assert not {"index.html", "data/manifest.json", "sw.js"} & set(bucket.puts())
 
 
 def test_verify_replaces_an_object_changed_outside_a_publish(tmp_path):
@@ -252,19 +293,43 @@ def test_a_hashed_file_lives_30_days_after_its_last_list(tmp_path):
     run(make_site(tmp_path / "b", data_hash=H2), bucket, now=T0 + timedelta(days=1))
     run(make_site(tmp_path / "c", data_hash=H2), bucket, now=T0 + timedelta(days=29))
     assert old in bucket.objects
-    run(make_site(tmp_path / "d", data_hash=H2), bucket, now=T0 + timedelta(days=31))
+    # A was replaced on day 1, so its files stay until day 31.
+    run(make_site(tmp_path / "d", data_hash=H2), bucket, now=T0 + timedelta(days=30, hours=12))
+    assert old in bucket.objects
+    run(make_site(tmp_path / "e", data_hash=H2), bucket, now=T0 + timedelta(days=32))
     assert old not in bucket.objects
     assert f"data/occurrences-{H2}.db" in bucket.objects
-    # the lists older than 30 days went with it, but the last complete one stays
-    assert len(bucket.list_keys(".publish/")) == 3
+    # A's list went with its files; B's, C's, D's and E's stay
+    assert len(bucket.list_keys(".publish/")) == 4
 
 
-def test_the_previous_publish_is_kept_whatever_its_age(tmp_path):
+def test_after_a_long_gap_the_previous_build_keeps_its_files_for_30_days(tmp_path):
     bucket = FakeBucket()
     run(make_site(tmp_path / "a", data_hash=H1), bucket)
     # Hostess off for six weeks: yesterday's readers still use H1
-    run(make_site(tmp_path / "b", data_hash=H2), bucket, now=T0 + timedelta(days=42))
+    gap = T0 + timedelta(days=42)
+    run(make_site(tmp_path / "b", data_hash=H2), bucket, now=gap)
+    run(make_site(tmp_path / "c", data_hash=H2), bucket, now=gap + timedelta(hours=1))
+    run(make_site(tmp_path / "d", data_hash=H2), bucket, now=gap + timedelta(days=29))
     assert f"data/occurrences-{H1}.db" in bucket.objects
+    run(make_site(tmp_path / "e", data_hash=H2), bucket, now=gap + timedelta(days=31))
+    assert f"data/occurrences-{H1}.db" not in bucket.objects
+
+
+def test_a_failed_stable_deletion_is_tried_again(tmp_path):
+    bucket = FakeBucket()
+    run(make_site(tmp_path / "a", extra={"places/gone.html": "x"}), bucket)
+    real_delete = bucket.delete
+
+    def fail(keys):
+        raise OSError("delete failed")
+
+    bucket.delete = fail
+    with pytest.raises(OSError):
+        run(make_site(tmp_path / "b"), bucket, now=T0 + timedelta(days=1))
+    bucket.delete = real_delete
+    run(make_site(tmp_path / "c"), bucket, now=T0 + timedelta(days=2))
+    assert "places/gone.html" not in bucket.objects
 
 
 def test_nothing_is_deleted_when_a_list_cannot_be_read(tmp_path):
@@ -273,9 +338,46 @@ def test_nothing_is_deleted_when_a_list_cannot_be_read(tmp_path):
     run(make_site(tmp_path / "b", data_hash=H2), bucket, now=T0 + timedelta(days=1))
     bucket.unreadable.add(bucket.list_keys(".publish/")[0])
     bucket.log.clear()
-    out = run(make_site(tmp_path / "c", data_hash=H2), bucket, now=T0 + timedelta(days=40))
+    out = io.StringIO()
+    ok = publish(make_site(tmp_path / "c", data_hash=H2), bucket, now=T0 + timedelta(days=40), out=out)
+    assert ok is False
     assert bucket.deletes() == []
-    assert "deleted nothing" in out
+    assert "deleted nothing" in out.getvalue()
+
+
+def test_a_list_this_module_did_not_write_stops_deletions(tmp_path):
+    bucket = FakeBucket()
+    run(make_site(tmp_path / "a", extra={"places/gone.html": "x"}), bucket)
+    bucket.objects[".publish/basemap.json"] = {"json": {"archives": ["wa-20260101.pmtiles"]}}
+    bucket.log.clear()
+    out = io.StringIO()
+    assert publish(make_site(tmp_path / "b"), bucket, now=T0 + timedelta(days=1), out=out) is False
+    assert bucket.deletes() == []
+
+
+def test_a_list_naming_the_basemap_stops_deletions(tmp_path):
+    bucket = FakeBucket()
+    bucket.objects["basemap/tiles/wa-20260101.pmtiles"] = {"md5": "m"}
+    bucket.objects[".publish/20251001T000000.000000Z.json"] = {
+        "json": {
+            "writer": "publish_r2",
+            "published_at": "2025-10-01T00:00:00+00:00",
+            "complete": True,
+            "files": {"basemap/tiles/wa-20260101.pmtiles": {"md5": "m", "hashed": True}},
+        }
+    }
+    out = io.StringIO()
+    assert publish(make_site(tmp_path), bucket, now=T0, out=out) is False
+    assert "basemap/tiles/wa-20260101.pmtiles" in bucket.objects
+
+
+def test_a_clock_behind_the_newest_list_stops_the_publish(tmp_path):
+    bucket = FakeBucket()
+    run(make_site(tmp_path / "a"), bucket)
+    bucket.log.clear()
+    with pytest.raises(PublishError, match="clock"):
+        run(make_site(tmp_path / "b"), bucket, now=T0 - timedelta(hours=1))
+    assert bucket.log == []
 
 
 def test_the_first_publish_deletes_nothing(tmp_path):
@@ -304,6 +406,10 @@ def test_a_dry_run_with_no_bucket_prints_the_plan(tmp_path):
 
 def test_refuses_unless_the_lock_is_held(tmp_path):
     lock = tmp_path / "publish.lock"
+    with pytest.raises(PublishError, match="does not exist"):
+        publish_r2.require_lock(lock)
+    assert not lock.exists()
+    lock.touch()
     with pytest.raises(PublishError, match="nobody holds"):
         publish_r2.require_lock(lock)
     with lock.open("a") as held:

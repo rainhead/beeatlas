@@ -14,22 +14,27 @@ last, so a client that updates its service worker never pairs it with the old sh
 
 ITS OWN LISTS, NEVER THE BUCKET'S. Before uploading, a publish writes the list of
 every file in its build to .publish/<time>.json, marked incomplete, and marks it
-complete once every upload is done. Deletions come only from those lists. The bucket
-is never listed to find files to delete, so the basemap archives under basemap/tiles/,
-which no build contains, cannot be deleted by a publish of the site.
-  - A stable file that an earlier publish listed, since the last complete one, and
-    this one does not, is deleted after sw.js.
-  - A hashed file is deleted only when no list from the last 30 days names it and the
-    last complete publish's list does not name it either, whatever its age. Lists older
-    than 30 days are then removed, except that one.
-  - If any list cannot be read, nothing is deleted.
+complete once every upload is done. .publish/ belongs to this module: a list it did
+not write counts as unreadable. Deletions come only from those lists, after the new
+list is marked complete. The bucket is never listed to find files to delete, so the
+basemap archives under basemap/tiles/, which no build contains, cannot be deleted by a
+publish of the site; and whatever a list says, nothing there is deleted.
+  - A stable file that a kept list names and this build does not is deleted. Every
+    kept list counts, so a deletion that failed is tried again.
+  - A list is replaced when a later publish completes. Its hashed files are kept until
+    30 days after that, then deleted unless a list still live names them, and the list
+    goes with them. So after a month with no publish, the build that was live until now
+    keeps its files for 30 days more.
+  - If any list cannot be read, every file is uploaded, nothing is deleted, and the
+    publish exits non-zero.
+  - A clock that reads earlier than the newest list stops the publish.
 
 SKIPPING. A file whose stored bytes (by MD5) and headers match the last complete
-publish's list is not uploaded again. An incomplete list is never trusted for this,
-because its publish may have stopped before uploading the file. --verify reads every
-object's headers instead and uploads any that are missing or differ, which catches an
-object changed or lost outside a publish (beeatlas-sg7j); R2's ETag for a single PUT
-is the MD5 of the stored bytes.
+publish's list is not uploaded again, unless a later publish that did not complete
+listed it differently: that publish may have uploaded its own version before it
+stopped. --verify reads every object's headers instead and uploads any that are
+missing or differ, which catches an object changed or lost outside a publish
+(beeatlas-sg7j); R2's ETag for a single PUT is the MD5 of the stored bytes.
 
 ONE PUBLISH AT A TIME. The caller holds publish.lock (data/nightly.sh takes it for the
 whole run), and this module refuses to run when nobody holds it, rather than taking it
@@ -55,7 +60,7 @@ import json
 import os
 import re
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -101,6 +106,10 @@ NOT_PUBLISHED = {"species-redirects.map"}
 # Written by data/publish-basemap.sh alone. A build that held anything here would
 # put it in a list, and a later list without it would delete an archive.
 BASEMAP_TILES = "basemap/tiles/"
+
+WRITER = "publish_r2"
+# Keys no site publish deletes, whatever a list says.
+PROTECTED = (BASEMAP_TILES, RECORDS_PREFIX)
 
 PHASES = ("hashed", "stable", "index.html", "data/manifest.json", "sw.js")
 
@@ -166,6 +175,9 @@ def plan_site(site: Path) -> list[Entry]:
         if key.startswith(BASEMAP_TILES):
             problems.append(f"{key}: basemap/tiles/ belongs to publish-basemap.sh")
             continue
+        if key.startswith(RECORDS_PREFIX):
+            problems.append(f"{key}: {RECORDS_PREFIX} holds the publish lists")
+            continue
         content_type = CONTENT_TYPES.get(path.suffix)
         if content_type is None:
             problems.append(f"{key}: no Content-Type for {path.suffix or 'a file with no extension'}")
@@ -181,7 +193,7 @@ def plan_site(site: Path) -> list[Entry]:
         source, encoding = path, None
         if HASHED_DATA.match(key):
             brotli = path.with_name(path.name + ".br")
-            if not brotli.is_file():
+            if brotli.is_symlink() or not brotli.is_file():
                 problems.append(f"{key}: no .br sibling (scripts/postbuild-data.mjs writes one)")
                 continue
             source, encoding = brotli, "br"
@@ -302,13 +314,20 @@ class R2Bucket:
 
 
 def require_lock(path: Path) -> None:
-    """PublishError unless some process holds an exclusive flock on PATH."""
-    with path.open("a") as f:
+    """PublishError unless some process holds an exclusive flock on PATH. Proves the
+    lock is held, not that the caller holds it: the caller's own discipline does that."""
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except FileNotFoundError:
+        raise PublishError(f"{path} does not exist; the caller must create it and hold it") from None
+    try:
         try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
-        fcntl.flock(f, fcntl.LOCK_UN)
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
     raise PublishError(f"nobody holds {path}; the caller must take it before publishing")
 
 
@@ -320,29 +339,85 @@ class Record:
     files: dict[str, dict]
 
 
+def _read_record(bucket: Bucket, key: str) -> Record:
+    value = bucket.get_json(key)
+    if value.get("writer") != WRITER:
+        raise PublishError(f"{key} was not written by {WRITER}")
+    files = dict(value["files"])
+    protected = [k for k in files if k.startswith(PROTECTED)]
+    if protected:
+        raise PublishError(f"{key} names files no site publish owns: {protected[:3]}")
+    return Record(key, datetime.fromisoformat(value["published_at"]), bool(value["complete"]), files)
+
+
 def read_records(bucket: Bucket) -> list[Record]:
     """Every publish list in the bucket, oldest first. Raises on any that cannot be
-    read, so that a caller cannot delete on a partial view."""
-    records = []
-    for key in bucket.list_keys(RECORDS_PREFIX):
-        if not key.endswith(".json"):
-            continue
-        value = bucket.get_json(key)
-        records.append(
-            Record(
-                key,
-                datetime.fromisoformat(value["published_at"]),
-                bool(value["complete"]),
-                dict(value["files"]),
-            )
-        )
+    read, or was not written by this module, so that nothing is deleted on a partial
+    or foreign view."""
+    keys = [k for k in bucket.list_keys(RECORDS_PREFIX) if k.endswith(".json")]
+    with ThreadPoolExecutor(WORKERS) as pool:
+        records = list(pool.map(lambda k: _read_record(bucket, k), keys))
     return sorted(records, key=lambda r: (r.published_at, r.key))
 
 
+def _headers(listed: dict) -> dict:
+    return {k: v for k, v in listed.items() if k != "hashed"}
+
+
 def _differs(entry: Entry, stored: dict | None) -> bool:
-    if stored is None:
-        return True
-    return any(stored.get(k) != v for k, v in entry.listed().items() if k != "hashed")
+    return stored is None or _headers(stored) != _headers(entry.listed())
+
+
+def _known(records: list[Record]) -> dict[str, dict]:
+    """What the bucket holds, as far as the lists can tell: the last complete list,
+    less every file a later, interrupted publish listed differently, because it may
+    have uploaded its own version before it stopped."""
+    last = max((i for i, r in enumerate(records) if r.complete), default=None)
+    if last is None:
+        return {}
+    known = dict(records[last].files)
+    for r in records[last + 1 :]:
+        for k, f in r.files.items():
+            if k in known and _headers(known[k]) != _headers(f):
+                del known[k]
+    return known
+
+
+def _deletions(
+    entries: list[Entry], records: list[Record], now: datetime
+) -> tuple[list[str], list[str], list[str]]:
+    """(stable files, hashed files, publish lists) to delete once this publish is
+    complete.
+
+    A list stops being live when a complete publish replaces it: the next complete
+    list after it, or this publish. Its hashed files are kept until 30 days after
+    that, so a reader holding a page from it, or from the publish before a long gap,
+    still finds them. Stable files are taken from every list still kept, so a
+    deletion that failed is tried again by the next publish."""
+    if not records:
+        return [], [], []
+    current = {e.key for e in entries}
+    cutoff = now - KEEP
+    replaced_at = {}
+    for i, r in enumerate(records):
+        later = [s.published_at for s in records[i + 1 :] if s.complete]
+        replaced_at[r.key] = later[0] if later else now
+    stale_stable = sorted({k for r in records for k, f in r.files.items() if not f["hashed"]} - current)
+    live = [r for r in records if replaced_at[r.key] >= cutoff]
+    old = [r for r in records if replaced_at[r.key] < cutoff]
+    keep = current | {k for r in live for k, f in r.files.items() if f["hashed"]}
+    prune = sorted({k for r in old for k, f in r.files.items() if f["hashed"]} - keep)
+    return stale_stable, prune, [r.key for r in old]
+
+
+def _put_all(bucket: Bucket, entries: list[Entry]) -> None:
+    """Upload ENTRIES concurrently; on the first failure, start no more and raise."""
+    pool = ThreadPoolExecutor(WORKERS)
+    try:
+        for future in as_completed([pool.submit(bucket.put, e) for e in entries]):
+            future.result()
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
 
 
 def publish(
@@ -353,8 +428,10 @@ def publish(
     verify: bool = False,
     dry_run: bool = False,
     out=sys.stdout,
-) -> None:
-    """Publish SITE to BUCKET. A dry run with no bucket prints only the plan."""
+) -> bool:
+    """Publish SITE to BUCKET. A dry run with no bucket prints only the plan. False
+    when the publish lists could not be read: every file was uploaded, but nothing
+    was deleted, and an operator needs to look."""
     now = now or datetime.now(UTC)
     entries = plan_site(site)
     by_phase = [[e for e in entries if e.phase == i] for i in range(len(PHASES))]
@@ -363,7 +440,7 @@ def publish(
     if bucket is None:
         for name, group in zip(PHASES, by_phase):
             print(f"  {name}: {len(group)} files", file=out)
-        return
+        return True
 
     records_ok = True
     try:
@@ -371,9 +448,12 @@ def publish(
     except Exception as e:  # noqa: BLE001 — any failure means: upload all, delete nothing
         print(f"publish_r2: WARNING: cannot read the publish lists ({e}); uploading every file and deleting nothing", file=out)
         records, records_ok = [], False
-    complete = [r for r in records if r.complete]
-    last_complete = complete[-1] if complete else None
-    known = last_complete.files if last_complete else {}
+    if records and now <= records[-1].published_at:
+        raise PublishError(
+            f"the clock reads {now.isoformat()}, not after the newest publish list "
+            f"({records[-1].key}); a list from the future would be trusted as current"
+        )
+    known = _known(records)
 
     suspect: set[str] = set()
     if verify:
@@ -388,37 +468,40 @@ def publish(
 
     record_key = f"{RECORDS_PREFIX}{now.strftime('%Y%m%dT%H%M%S.%fZ')}.json"
     listing = {
+        "writer": WRITER,
         "published_at": now.isoformat(),
         "build_id": _build_id(site),
         "complete": False,
         "files": {e.key: e.listed() for e in entries},
     }
-    stale_stable, prune, old_records = _deletions(entries, records, last_complete, now) if records_ok else ([], [], [])
+    stale_stable, prune, old_records = _deletions(entries, records, now)
     print(
         f"  delete: {len(stale_stable)} stable files no longer built, "
-        f"{len(prune)} hashed files no list of the last {KEEP.days} days names",
+        f"{len(prune)} hashed files out of use for {KEEP.days} days",
         file=out,
     )
     if dry_run:
         print("publish_r2: dry run; nothing written", file=out)
-        return
+        return records_ok
 
     bucket.put_json(record_key, listing)
     for name, wanted in zip(PHASES, todo):
-        if not wanted:
-            continue
-        with ThreadPoolExecutor(WORKERS) as pool:
-            list(pool.map(bucket.put, wanted))
-        print(f"publish_r2: uploaded {name} ({len(wanted)})", file=out)
+        if wanted:
+            _put_all(bucket, wanted)
+            print(f"publish_r2: uploaded {name} ({len(wanted)})", file=out)
     listing["complete"] = True
     bucket.put_json(record_key, listing)
 
     if not records_ok:
-        print("publish_r2: deleted nothing (the publish lists could not be read)", file=out)
-        return
-    if last_complete is None:
-        print("publish_r2: deleted nothing (no earlier complete publish)", file=out)
-        return
+        print("publish_r2: deleted nothing, because the publish lists could not be read", file=out)
+        return False
+    # Last line of defence: whatever the lists say, a site publish deletes nothing
+    # under basemap/tiles/ or .publish/ (other than old lists) and nothing it just
+    # uploaded.
+    uploaded = {e.key for e in entries}
+    for key in stale_stable + prune:
+        if key.startswith(PROTECTED) or key in uploaded:
+            raise PublishError(f"refusing to delete {key}")
     if stale_stable:
         bucket.delete(stale_stable)
     if prune:
@@ -426,32 +509,11 @@ def publish(
     if old_records:
         bucket.delete(old_records)
     print(
-        f"publish_r2: deleted {len(stale_stable)} stable files, {len(prune)} hashed files, "
-        f"{len(old_records)} old publish lists",
+        f"publish_r2: deleted {len(stale_stable)} stable files (some may be gone already), "
+        f"{len(prune)} hashed files, {len(old_records)} old publish lists",
         file=out,
     )
-
-
-def _deletions(
-    entries: list[Entry], records: list[Record], last_complete: Record | None, now: datetime
-) -> tuple[list[str], list[str], list[str]]:
-    """(stable files, hashed files, publish lists) to delete after this publish."""
-    if last_complete is None:
-        return [], [], []
-    current = {e.key for e in entries}
-    # Stable: what the last complete publish, or any begun since, listed and this
-    # build does not.
-    since = [r for r in records if r.published_at >= last_complete.published_at]
-    stale_stable = sorted(
-        {k for r in since for k, f in r.files.items() if not f["hashed"]} - current
-    )
-    cutoff = now - KEEP
-    keep = {e.key for e in entries if e.hashed}
-    keep |= {k for k, f in last_complete.files.items() if f["hashed"]}
-    keep |= {k for r in records if r.published_at >= cutoff for k, f in r.files.items() if f["hashed"]}
-    old = [r for r in records if r.published_at < cutoff and r is not last_complete]
-    prune = sorted({k for r in old for k, f in r.files.items() if f["hashed"]} - keep)
-    return stale_stable, prune, [r.key for r in old]
+    return True
 
 
 def _build_id(site: Path) -> str | None:
@@ -478,9 +540,12 @@ def main(argv: list[str] | None = None) -> int:
             require_lock(args.lock)
         have_credentials = all(os.environ.get(n) for n in ("R2_ACCOUNT_ID", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"))
         bucket = R2Bucket() if (have_credentials or not args.dry_run) else None
-        publish(args.site, bucket, verify=args.verify, dry_run=args.dry_run)
+        ok = publish(args.site, bucket, verify=args.verify, dry_run=args.dry_run)
     except PublishError as e:
         print(f"publish_r2: FAILED: {e}", file=sys.stderr)
+        return 1
+    if not ok:
+        print("publish_r2: FAILED: published, but deleted nothing; see the warning above", file=sys.stderr)
         return 1
     return 0
 

@@ -161,12 +161,14 @@ be deleted by a publish of the site, which is the guarantee `data/publish-basema
 today. It holds by construction, as it does now, not by an exclude rule. (The bucket key Hostess
 holds can reach the archives; so can the Fly token it holds today.)
 
-- A file at a stable URL that the previous publish listed and this one does not is deleted after
-  `sw.js`.
-- A hashed file is deleted only when no list from the last 30 days names it, and the previous
-  publish's list does not name it either, whatever its age. A Hostess that was off for a month
-  cannot then delete what yesterday's readers still use. If any list cannot be read, or the previous
-  one is missing, nothing is deleted.
+- A file at a stable URL that a kept list names and this build does not is deleted after `sw.js`.
+  Every kept list counts, so a deletion that failed is tried again.
+- A list stops being live when a later publish completes. Its hashed files are deleted 30 days
+  after that, unless a list still live names them. A Hostess that was off for a month cannot then
+  delete what yesterday's readers still use. If any list cannot be read, every file is uploaded,
+  nothing is deleted, and the publish fails so that someone looks.
+- A file the last complete list names is skipped only when no later, interrupted publish listed it
+  differently, since that publish may have uploaded its own version before it stopped.
 
 An age rule on the bucket cannot replace this: an unchanged file keeps its first upload date, so a
 rule by age would delete files that are still live, which is the trap 0042 recorded.
