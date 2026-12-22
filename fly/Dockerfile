@@ -26,7 +26,7 @@
 #                               digest in fly/stelis-digest (Stelis ADR 0017)
 #   the DuckDB CLI              with sqlite_scanner, which Stelis launches
 #   rsync, flock                merge-swap.sh, the publish lock, Hostess's send
-#   pmtiles                     data/publish-basemap.sh's verify and metadata reads
+#   pmtiles                     verify and metadata reads, for both basemap publishers
 #   Caddy                       the web server, with the serving policy in
 #                               fly/Caddyfile (beeatlas-zsi8)
 #   this checkout at /app       with no .git: the image IS the deploy

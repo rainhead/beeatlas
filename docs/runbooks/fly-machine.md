@@ -89,7 +89,7 @@ fly ssh console -C 'setpriv --reuid=app --regid=app --init-groups bash -c "cd /a
 
 Substitute the names in the backup's `basemap/manifest.json`.
 
-A new archive is published the same way. Build it on a workstation
-(`data/build-terrain-basemap.sh` says why the Machine is the wrong place), upload it
-to `basemap/<archive>` in the pipeline backup bucket, then run `publish-basemap.sh`
-with its name as above.
+A new archive is built on Hostess and published to R2 first
+([hostess-nightly.md](hostess-nightly.md), "The basemap"), which also puts it in the
+backup. Then run `publish-basemap.sh` with its name as above, so that the Machine has it
+too.

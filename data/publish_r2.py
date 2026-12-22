@@ -110,7 +110,7 @@ SIBLING = re.compile(r"^data/[^/]+-[0-9a-f]{12}\.[A-Za-z0-9]+\.(br|gz)$")
 STABLE_DATA_DIRS = ("data/feeds/", "data/species-maps/", "data/place-maps/")
 # Never uploaded: the redirect map is an input to redirects, not a page.
 NOT_PUBLISHED = {"species-redirects.map"}
-# Written by data/publish-basemap.sh alone. A build that held anything here would
+# Written by data/publish_basemap.py alone. A build that held anything here would
 # put it in a list, and a later list without it would delete an archive.
 BASEMAP_TILES = "basemap/tiles/"
 
@@ -181,7 +181,7 @@ def plan_site(site: Path) -> list[Entry]:
             problems.append(f"{key}: a symbolic link")
             continue
         if key.startswith(BASEMAP_TILES):
-            problems.append(f"{key}: basemap/tiles/ belongs to publish-basemap.sh")
+            problems.append(f"{key}: basemap/tiles/ belongs to publish_basemap.py")
             continue
         if key.startswith(RECORDS_PREFIX):
             problems.append(f"{key}: {RECORDS_PREFIX} holds the publish lists")

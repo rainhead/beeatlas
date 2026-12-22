@@ -12,20 +12,15 @@
 # hillshade rolls back by removing one source and one layer from the style. It is
 # deliberately NOT part of the nightly.
 #
-# RUN THIS ON A WORKSTATION AND UPLOAD THE RESULT — the opposite of
-# build-basemap.sh, and for a concrete reason. That script is a network extract:
-# it range-requests a remote planet file, so the bytes have to cross the wire
-# either way and building on the server saves an upload. This one is CPU-bound
-# in the lossless WebP encoder, and the artifact is only ~61 MB. Measured
+# RUN THIS ON HOSTESS, NEVER ON A SMALL SERVER: unlike build-basemap.sh, which mostly
+# downloads, it is CPU-bound in the lossless WebP encoder. Measured
 # 2026-08-02: ~9 min on an 8-core laptop; on the 2 cores of the server that then
 # served the site the same build ran at ~11 tiles/min, i.e. ~3 HOURS pinning both
-# cores of the live web server. Upload the 61 MB instead.
+# cores of the live web server.
 #
-#   STAGING_DIR=/tmp/terrain data/build-terrain-basemap.sh
-#   aws s3 cp /tmp/terrain/wa-terrain-YYYYMMDD.pmtiles \
-#       s3://$PIPELINE_BACKUP_BUCKET/basemap/wa-terrain-YYYYMMDD.pmtiles
-#   then publish it on the Fly Machine, which fetches it from there
-#   (docs/runbooks/fly-machine.md, "The basemap").
+# The commands are in docs/runbooks/hostess-nightly.md, "The basemap": build into the
+# staging folder there, publish to R2, which also backs the archive up, then publish it
+# on the Fly Machine, which fetches it from the backup.
 #
 # Requires the pmtiles Go CLI and the data/ uv environment (numpy + pillow).
 #
@@ -80,4 +75,4 @@ echo "Converting to PMTiles..."
 
 echo
 echo "Built: $STAGED ($(du -h "$STAGED" | cut -f1))"
-echo "Publish it with: data/publish-basemap.sh $OUT_NAME"
+echo "Publish it with: infra/hostess/nightly.sh --basemap $OUT_NAME (docs/runbooks/hostess-nightly.md)"
