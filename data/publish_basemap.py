@@ -17,8 +17,9 @@ step can be repeated, so the answer to a failure is to run the same command agai
 
 NEVER REPLACED. Browsers keep an archive for a year under its name, and the app reads it
 in byte ranges, so different bytes under a published name would mix two archives in one
-map. An archive whose name the bucket already holds with other bytes is refused: build
-it under another date.
+map. An archive whose name the bucket or the backup already holds with other bytes is
+refused: build it under another date. The backup keeps every archive, so this holds for
+one the bucket has since deleted, too.
 
 ITS OWN RECORD. basemap/tiles/published.json names every archive published here that is
 still in the bucket, with the time each one stopped being current. The first publish more
@@ -41,6 +42,7 @@ variables as publish_r2.py.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -109,6 +111,18 @@ class S3Backup:
 
     def fetch(self, archive: str, dest: Path) -> None:
         s3_backup.restore(self.bucket, f"basemap/{archive}", dest)
+
+    def md5(self, archive: str) -> str | None:
+        """The MD5 of the backed-up archive's bytes, or None when there is no such
+        archive. Read in full: the ETag of a multipart upload is not an MD5."""
+        s3 = s3_backup.session()[0].client("s3")
+        key = f"basemap/{archive}"
+        if s3_backup._head(s3, self.bucket, key) is None:
+            return None
+        digest = hashlib.md5()
+        for chunk in s3.get_object(Bucket=self.bucket, Key=key)["Body"].iter_chunks(1 << 20):
+            digest.update(chunk)
+        return digest.hexdigest()
 
     def store(self, name: str, path: Path) -> None:
         if not s3_backup.upload(self.bucket, [(f"basemap/{name}", path)]):
@@ -191,14 +205,13 @@ def publish(
     bucket: Bucket,
     backup,
     *,
-    now: datetime | None = None,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     inspect: Callable[[Path], dict] = inspect,
     out=sys.stdout,
 ) -> None:
     """Make ARCHIVE the current one of its kind in BUCKET."""
     if not ARCHIVE.match(archive):
         raise PublishError(f"{archive!r} is not wa-YYYYMMDD.pmtiles or wa-terrain-YYYYMMDD.pmtiles")
-    now = now or datetime.now(UTC)
     key = BASEMAP_TILES + archive
     # Everything that can refuse the publish comes before the first write.
     manifest = _read_manifest(bucket)
@@ -219,7 +232,13 @@ def publish(
         raise PublishError(f"{key} is already published with other bytes; build this one under another date")
 
     if not fetched:
-        backup.store(archive, path)
+        backed_up = backup.md5(archive)
+        if backed_up is None:
+            backup.store(archive, path)
+        elif backed_up != entry.md5:
+            raise PublishError(
+                f"the backup already holds {archive} with other bytes; build this one under another date"
+            )
 
     # Recorded before the upload, so that an archive this run leaves in the bucket and
     # never names in the manifest is found, and deleted in time, by a later one. What is
@@ -243,6 +262,8 @@ def publish(
         bucket.put_json(MANIFEST, wanted)
     print(f"publish_basemap: {archive} is current", file=out)
 
+    # Read only now: the thirty days start when the manifest stops naming an archive.
+    now = clock()
     current = _current(wanted)
     for name, superseded_at in record.items():
         if name not in current and superseded_at is None:

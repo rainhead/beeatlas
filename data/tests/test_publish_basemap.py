@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import shutil
@@ -36,6 +37,9 @@ class FakeBackup:
             raise PublishError(f"no {archive} in the backup")
         dest.write_bytes(self.files[archive])
 
+    def md5(self, archive):
+        return hashlib.md5(self.files[archive]).hexdigest() if archive in self.files else None
+
     def store(self, name, path):
         if name in self.fail_on:
             raise PublishError(f"could not back up {name}")
@@ -57,7 +61,8 @@ class Host:
 
     def publish(self, archive, now=T0):
         about = {"maxzoom": 11 if "terrain" in archive else 14, **self.about}
-        publish(archive, self.staging, self.bucket, self.backup, now=now, inspect=lambda p: about, out=io.StringIO())
+        clock = now if callable(now) else lambda: now
+        publish(archive, self.staging, self.bucket, self.backup, clock=clock, inspect=lambda p: about, out=io.StringIO())
 
     def build_and_publish(self, archive, now=T0):
         self.build(archive)
@@ -157,6 +162,18 @@ def test_a_superseded_archive_is_deleted_only_after_thirty_days(host):
     assert set(host.record) == {TERRAIN, NEWER}
 
 
+def test_the_thirty_days_start_when_the_manifest_changes(host):
+    """Not when the publish started, which a slow upload can make much earlier."""
+    host.build_and_publish(VECTOR)
+
+    def clock():
+        assert host.manifest["regions"]["wa"]["archive"] == NEWER
+        return T0 + DAY
+
+    host.build_and_publish(NEWER, clock)
+    assert host.record[VECTOR] == (T0 + DAY).isoformat()
+
+
 def test_archives_from_before_the_record_are_superseded_like_any_other(host):
     """The trial copied the first two archives into the bucket by hand."""
     host.build_and_publish(VECTOR)
@@ -247,6 +264,22 @@ def test_other_bytes_under_a_published_name_are_refused(host):
         host.publish(VECTOR, T0 + DAY)
     assert host.bucket.log == []
     assert host.backup.files[VECTOR] == f"tiles of {VECTOR}".encode()
+
+
+def test_other_bytes_are_refused_after_the_bucket_has_deleted_the_archive(host):
+    host.build_and_publish(VECTOR)
+    host.build_and_publish(NEWER, T0 + DAY)
+    host.publish(NEWER, T0 + 40 * DAY)
+    assert host.archives() == {NEWER}
+
+    host.build(VECTOR, "a different build")
+    with pytest.raises(PublishError, match="other bytes"):
+        host.publish(VECTOR, T0 + 41 * DAY)
+    assert host.backup.files[VECTOR] == f"tiles of {VECTOR}".encode()
+
+    host.build(VECTOR)
+    host.publish(VECTOR, T0 + 41 * DAY)
+    assert VECTOR in host.archives()
 
 
 @pytest.mark.parametrize("name", ["wa-2026.pmtiles", "or-20260801.pmtiles", "../wa-20260801.pmtiles", "manifest.json"])
