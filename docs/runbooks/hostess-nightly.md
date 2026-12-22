@@ -53,6 +53,29 @@ its note saves, is gone.
   A failure there deletes nothing; the next night's publish, or one run by hand (below),
   uploads again whatever the bucket may lack.
 
+## Asking why a species' numbers changed
+
+Stelis keeps a history of every build in `var/stelis`, and records the two files behind a
+species page, `occurrences.parquet` and `species.parquet`, by species. To find the build
+that last changed one species' records, with its row counts before and after, use the
+name in lower case, as `canonical_name` has it:
+
+```bash
+cd ~/dev/stelis
+STELIS_STATE_DIR=~/beeatlas-nightly/var/stelis \
+  bash scripts/with-this-engine.sh racket src/main.rkt \
+  --project ~/dev/beeatlas/stelis/beeatlas.rkt \
+  --history 'occurrences.parquet:andrena sulcata'
+```
+
+It only reads. `--history occurrences.parquet` says how many species changed in each
+build, and `--history occurrences.parquet:` asks about the records with no species name.
+The record begins with the first nightly that ran this change (December 2026), so nothing
+earlier can be asked about by species. An answer names the build and the loader tables
+that changed in it, not the Ecdysis or iNaturalist record that arrived; for a page's
+template or a note, ask git. If every species changed in one build and their row counts
+did not, suspect a DuckDB upgrade, because the digests use its hash.
+
 ## Cutover to the container
 
 The nightly ran from host checkouts until `beeatlas-n1o7`. To move a host that does:
