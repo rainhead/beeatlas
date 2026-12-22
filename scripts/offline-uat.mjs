@@ -358,13 +358,13 @@ if (PRIME) {
 // manifest name archives this device does not have, as it does once a new basemap has
 // been published, and start cold again: the map must draw from the ones it does have.
 if (PRIME) {
-  const older = await page.evaluate(async () => {
+  const published = await page.evaluate(async () => {
     const cache = await caches.open('basemap-manifest');
     const [req] = await cache.keys();
     const text = await (await cache.match(req)).text();
     const next = text.replace(/\d{8}\.pmtiles/g, '20991231.pmtiles');
     await cache.put(req, new Response(next, { headers: { 'content-type': 'application/json' } }));
-    return next !== text;
+    return { text, renamed: next !== text };
   });
   await page.goto('about:blank');
   await page.goto(URL_, { waitUntil: 'domcontentloaded' });
@@ -387,10 +387,16 @@ if (PRIME) {
   const list = Object.values(drawn.sources);
   check(
     'after a publish, the map still draws offline from the downloaded archives',
-    older && list.length > 0 && drawn.label === null
+    published.renamed && list.length > 0 && drawn.label === null
       && list.every((s) => s.loaded && !s.archive.includes('20991231')),
     JSON.stringify(drawn),
   );
+  // The profile outlives this run: put the real manifest back for the next one.
+  await page.evaluate(async (text) => {
+    const cache = await caches.open('basemap-manifest');
+    const [req] = await cache.keys();
+    await cache.put(req, new Response(text, { headers: { 'content-type': 'application/json' } }));
+  }, published.text);
 }
 check('no uncaught page errors', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
 
