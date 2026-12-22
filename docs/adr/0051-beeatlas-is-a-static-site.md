@@ -150,8 +150,12 @@ Workbox does not check content, so a client that updates its service worker befo
 start. rsync keeps that window to milliseconds; an object upload makes it minutes, so the order has
 to be explicit.
 
-**The upload deletes only what its own earlier uploads listed.** Before uploading, each publish
-writes the list of every file in its build, under a prefix that is not served. The upload never
+**The upload deletes only what its own earlier uploads listed** ([`data/publish_r2.py`](../../data/publish_r2.py)).
+Before uploading, each publish writes the list of every file in its build to `.publish/`, marked
+incomplete, and marks it complete when the last upload is done. Only a complete list says which
+files the bucket already holds, so a publish that stopped part way is uploaded again in full by
+the next. A custom domain serves every key, so the lists are public; they name only files that
+are public anyway (corrected 2026-12-21: this said "a prefix that is not served"). The upload never
 lists the bucket to find files to delete. So the basemap archives, which no build contains, cannot
 be deleted by a publish of the site, which is the guarantee `data/publish-basemap.sh` states
 today. It holds by construction, as it does now, not by an exclude rule. (The bucket key Hostess
