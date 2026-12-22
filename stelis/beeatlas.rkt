@@ -82,11 +82,6 @@
       (regexp-replace #rx"/$" (path->string (simplify-path (build-path this-module-dir 'up))) "")))
 (define DATA (string-append BEEATLAS "/data"))
 
-;; Every env file Vite loads in PRODUCTION mode, most specific last — the order
-;; Vite itself applies them, and the reason all four are the app bundle's inputs
-;; whether or not they exist (see the app-bundle task).
-(define VITE-ENV-FILES '(".env" ".env.local" ".env.production" ".env.production.local"))
-
 ;; Taxon reasoning's code and facts (st-ozp; see the section further down for what
 ;; each is for). The seam is this repository's module, resolved beside this one, so
 ;; its address names the code that actually loaded. The engine modules it runs
@@ -350,13 +345,6 @@
     [(memq artifact export-dir-files) (build-path export-dir s)]
     ;; 'dir outputs: a directory named for the artifact, directly under export-dir.
     [(memq artifact export-dir-dirs) (build-path export-dir s)]
-    ;; The app bundle (st-hdm step 2) is the first output that is NOT
-    ;; EXPORT_DIR-relative. It cannot be: the site build writes it, `_site` is
-    ;; where Vite's `outDir` puts it, and Eleventy reads the manifest describing
-    ;; it in place. EXPORT_DIR steers the DATA artifacts to a chosen destination;
-    ;; the bundle has one home in the site repo, so it resolves at a fixed path
-    ;; like the raw inputs above rather than moving with the export.
-    [(eq? artifact 'app-bundle) (build-path BEEATLAS "_site" "assets")]
     [else #f]))
 
 ;; --- files recorded by species (Stelis ADR 0007's amendment of 2026-12-22) --
@@ -765,23 +753,8 @@
    ;; A plain 'dir with no #:keyed-by: its members ARE the declared inputs' names
    ;; (plus a suffix), so a fan-out key would restate the input list rather than check
    ;; anything the graph doesn't already say. The producer prunes what it didn't write,
-   ;; which is what makes the tree digest settle — the same argument as app-bundle's.
+   ;; which is what makes the tree digest settle.
    (make-artifact 'compressed                   'dir)
-   ;; --- the site's app bundle (st-hdm step 2) ---
-   ;; `_site/assets`: the hashed JS/CSS/wasm chunks Vite emits. The FIRST half of
-   ;; reclaiming the render into the graph (ADR 0007's per-page-provenance
-   ;; amendment), and deliberately the half that carries no provenance value — it
-   ;; is here to prove the extent model before `site-content`, which is where the
-   ;; note-to-page chain lands.
-   ;;
-   ;; A plain 'dir with NO #:keyed-by. Its members are content-hashed filenames
-   ;; with no key structure to check a set against — there is no relation whose
-   ;; keys they are, which is what a fan-out key means. The set is instead made
-   ;; exact by the producer: `pnpm run build:bundle` ends in finish-bundle.mjs,
-   ;; which deletes anything the Vite manifest does not name (beeatlas-8df). So
-   ;; the tree digest settles because the directory is exactly the manifest, not
-   ;; because Stelis polices it.
-   (make-artifact 'app-bundle                   'dir)
    ;; --- taxon reasoning (st-ozp) ---
    ;; The curated high-rank trait assertions. Hand-authored, no producer — the
    ;; graph structurally cannot rebuild it, which IS the forward-only guarantee
@@ -1250,59 +1223,6 @@
                                       (build-path BEEATLAS "lib" "precompress.js")
                                       (build-path BEEATLAS "lib" "build-data-dir.js"))
                                 node-runtime-code)))
-   ;; --- the app bundle (st-hdm step 2) ------------------------------------
-   ;; The first task with NO data inputs. The bundle is a function of source
-   ;; code and nothing else — no artifact upstream of it, so its plan is one
-   ;; task and its only reason to run is `code-changed`.
-   ;;
-   ;; Which is why the inputs are declared as recipe CODE rather than as
-   ;; artifacts. `code` already takes directories (st-0ql, dbt's models/) and
-   ;; expands them per-file, so `src` gives the same per-file grain a 'dir
-   ;; artifact would, and an edit reports 'code-changed naming the exact file.
-   ;; Authoring six producerless leaf artifacts to say the same thing would put
-   ;; six nodes in the graph snapshot whose only purpose is to be hashed.
-   ;;
-   ;; The list is beeatlas's own (scripts/build-app.mjs BUNDLE_INPUTS), which is
-   ;; the gate this replaces — pnpm-lock.yaml and pnpm-workspace.yaml because a
-   ;; dependency bump changes the emitted chunks (package-lock.json until st-3bv:
-   ;; beeatlas went pnpm-only in its ADR 0038, and a required code file that does
-   ;; not exist made this task rerun on every build), and the env files because Vite bakes VITE_*
-   ;; values INTO them — VITE_DATA_BASE_URL, which is the whole of it since
-   ;; beeatlas-q73 self-hosted the basemap and retired VITE_MAPBOX_TOKEN and the notes
-   ;; API's address went with the API (beeatlas src/env.d.ts says so; a stale line survives in
-   ;; the local .env, which is what made it look current). Only a file's HASH is
-   ;; recorded, never its content, so a secret never reaches the history or a log.
-   ;;
-   ;; All FOUR env files Vite loads in production mode are declared, though only
-   ;; `.env` exists (st-e4y): as `optional-code', an absent one addresses to a
-   ;; stable sentinel instead of #f, so the task still skips while they stay
-   ;; absent AND one appearing is a `code-changed` naming it. Listing only what
-   ;; exists would make a `.env.production` appearing later invisible to the
-   ;; cache — beeatlas ADR 0019's expensive case (rotate the token, the gate
-   ;; skips nightly, the live site keeps serving the revoked one).
-   ;;
-   ;; INCLUDING `.env`, which does exist here — raised in review (2026-08-02) on
-   ;; the grounds that it is gitignored and host-local, so making it optional lets
-   ;; a host WITHOUT one skip forever on a bundle built with no VITE_* values,
-   ;; where before it would have reran forever. Peter's call, and it is the right
-   ;; one: absence is a legitimate state for all four, and beeatlas's own gate
-   ;; agrees (build-app.mjs's walk() returns [] for a path that isn't there, so a
-   ;; missing .env contributes nothing to its digest either). Declaring `.env`
-   ;; required would make Stelis stricter than the gate it replaces about a file
-   ;; whose absence Vite itself treats as ordinary.
-   (make-task 'app-bundle 'transform
-              #:inputs '() #:outputs '(app-bundle)
-              #:invoke (recipe 'node (list "pnpm" "run" "build:bundle")
-                               (append
-                                (list (build-path BEEATLAS "src")
-                                      (build-path BEEATLAS "vite.config.ts")
-                                      (build-path BEEATLAS "vite.sw.config.ts")
-                                      (build-path BEEATLAS "package.json")
-                                      (build-path BEEATLAS "pnpm-lock.yaml")
-                                      (build-path BEEATLAS "pnpm-workspace.yaml"))
-                                node-runtime-code
-                                (for/list ([f (in-list VITE-ENV-FILES)])
-                                  (optional-code (build-path BEEATLAS f))))))
    ;; --- taxon reasoning: the first transform INSIDE the engine (st-ozp) ---
    ;; Reads the rank tree off the species mart and the curated assertions off the
    ;; fact artifact; writes species_reasoning.json. species_traits.parquet is read

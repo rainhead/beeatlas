@@ -30,9 +30,9 @@
  *      clean build; unbounded across builds).
  *   4. touch the reused files so merge-swap's age-prune spares them.
  *
- * Keeping the extent of assets/ equal to exactly what the manifest names is also the
- * invariant a graph node will own when the bundle re-enters the Stelis graph as a
- * 'dir artifact whose identity is its tree digest (stelis st-hdm).
+ * The bundle is this script's alone. It was a task in the Stelis graph for a while, as
+ * the first half of bringing the site render back into it; that plan was withdrawn on
+ * 2026-12-22 (Stelis's ADR 0007), and the task built the bundle a second time.
  *
  * Deliberately NOT gated: the service-worker pass (`build:sw`). It is ~73ms of work
  * behind ~1.2s of startup, and its input is the BUILT SITE, so deciding whether it can
