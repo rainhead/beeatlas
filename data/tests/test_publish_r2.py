@@ -455,3 +455,37 @@ def test_refuses_unless_the_lock_is_held(tmp_path):
 def test_main_requires_a_lock_for_a_real_publish(tmp_path, capsys):
     assert publish_r2.main(["upload", "--site", str(make_site(tmp_path))]) == 1
     assert "--lock is required" in capsys.readouterr().err
+
+
+# --- credentials and single pages ------------------------------------------------
+
+
+def test_the_key_is_read_from_its_folder(tmp_path):
+    write(tmp_path, "access-key-id", "id\n")
+    write(tmp_path, "secret-access-key", "shh\n")
+    assert publish_r2._credentials({"R2_CREDENTIALS_DIR": str(tmp_path)}) == ("id", "shh")
+
+
+def test_a_missing_key_file_is_named_without_its_value(tmp_path):
+    write(tmp_path, "access-key-id", "id")
+    with pytest.raises(PublishError, match="secret-access-key"):
+        publish_r2._credentials({"R2_CREDENTIALS_DIR": str(tmp_path)})
+    assert publish_r2.have_credentials({"R2_CREDENTIALS_DIR": str(tmp_path)}) is False
+
+
+def test_put_page_stores_one_page_that_no_list_names(tmp_path):
+    bucket = FakeBucket()
+    page = write(tmp_path, "build-log.html", "<html>log</html>")
+    publish_r2.put_page(bucket, "build-log.html", page, out=io.StringIO())
+    assert bucket.objects["build-log.html"]["cache"] == REVALIDATE
+    assert bucket.objects["build-log.html"]["type"] == "text/html; charset=utf-8"
+    with pytest.raises(PublishError):
+        publish_r2.put_page(bucket, "basemap/tiles/x.html", page, out=io.StringIO())
+
+
+def test_a_linked_site_folder_is_published_by_its_own_paths(tmp_path):
+    site = make_site(tmp_path / "real")
+    link = tmp_path / "_site"
+    link.symlink_to(site)
+    keys = {e.key for e in plan_site(link)}
+    assert "index.html" in keys and "sw.js" in keys

@@ -43,9 +43,15 @@ its note saves, is gone.
   minutes. Nothing changed on the Machine; the next night publishes.
 - `the Machine did not publish (outcome 'failed')` — the finishing step's own output is
   in the log above, and in `var/finish-publish.log`. If it failed after it began
-  installing, it withdrew the build receipt, so the next note save renders in full.
+  installing, it withdrew the build receipt, so the Machine's next render is a full one.
 - `the call to the Machine failed (rc=…); trying again in 30s` — Fly's API or the
   tunnel failed; the call is retried three times over about four minutes.
+- `published to R2` — the build is also in the R2 bucket (below). During the trial this
+  comes only after the Machine has published.
+- `FATAL: published on the Machine, but not to R2` — the live site has tonight's build
+  and the baseline moved on, but the bucket does not. `publish_r2:` lines above say why.
+  A failure there deletes nothing; the next night's publish, or one run by hand (below),
+  uploads again whatever the bucket may lack.
 
 ## Cutover to the container
 
@@ -148,6 +154,25 @@ Two identities, kept apart on purpose:
   user's hand-made inline policy `access-rainhead-files` grants `s3:*` on every
   object in the account. Never name this profile `beeatlas`, which `data/nightly.sh`
   would use for backups in preference to the pipeline key.
+
+## R2 on Hostess
+
+ADR 0051 moves the site to the R2 bucket `beeatlas-site`. Until the switch, the nightly
+publishes there too, after the Machine (`data/publish_r2.py`, called from
+`data/nightly.sh`). Its key, the R2 API token `beeatlas-nightly-publish` (Object Read &
+Write on that bucket alone), is in two files that Peter puts in place with `put-secret`:
+`~/.config/beeatlas-r2/access-key-id` and `~/.config/beeatlas-r2/secret-access-key`.
+When both exist, `infra/hostess/nightly.sh` mounts the folder read-only into the
+container; when they do not, the nightly publishes to the Machine alone. Each publish
+records its files under `.publish/` in the bucket and deletes only what those records
+named, so the basemap archives under `basemap/tiles/` are never touched.
+
+To publish the last build by hand, as the operator, with the nightly not running:
+`cd data && flock ~/beeatlas-nightly/var/publish.lock env
+R2_CREDENTIALS_DIR=$HOME/.config/beeatlas-r2 R2_ACCOUNT_ID=26a5b05402e4a3e25166ac54124b247e
+R2_BUCKET=beeatlas-site uv run python publish_r2.py upload --site ~/beeatlas-nightly/site
+--lock ~/beeatlas-nightly/var/publish.lock --verify`. `--dry-run` instead of `--lock`
+shows what it would change.
 
 ## Setting up a host
 

@@ -30,6 +30,16 @@ PASS_THROUGH=(
 # /data are this host's user's only if that user is 1000 too.
 IMAGE_UID=1000
 
+# The R2 bucket the site is published to (ADR 0051, Stage 2), and the folder holding
+# the key that writes only to it: access-key-id and secret-access-key, each put there
+# with put-secret (~/dev/workbench/practices/secrets.md). When the key is there, the
+# folder is mounted read-only into the container and data/nightly.sh publishes to the
+# bucket too; when it is not, nothing changes. The account and the bucket name are not
+# secret.
+R2_ACCOUNT_ID=26a5b05402e4a3e25166ac54124b247e
+R2_BUCKET=beeatlas-site
+R2_KEY_DIR="${R2_KEY_DIR:-$HOME/.config/beeatlas-r2}"
+
 main() {
     BASE_DIR="${BASE_DIR:-$HOME/beeatlas-nightly}"
     FLY_APP="${FLY_APP:-beeatlas}"
@@ -240,6 +250,12 @@ _run() {
     for name in "${PASS_THROUGH[@]}" SEND_TO_FLY_APP; do
         args+=(-e "$name")
     done
+    if [[ -f "$R2_KEY_DIR/secret-access-key" && -f "$R2_KEY_DIR/access-key-id" ]]; then
+        args+=(-v "$R2_KEY_DIR:/run/beeatlas-r2:ro"
+            -e R2_CREDENTIALS_DIR=/run/beeatlas-r2
+            -e "R2_ACCOUNT_ID=$R2_ACCOUNT_ID" -e "R2_BUCKET=$R2_BUCKET")
+        echo "  publishing to R2 too: bucket $R2_BUCKET"
+    fi
 
     echo "--- running $IMAGE as $CONTAINER ---"
     # --stop-timeout: `docker stop` (beeatlas-nightly.service's ExecStopPost) gives the

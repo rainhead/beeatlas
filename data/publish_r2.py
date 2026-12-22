@@ -46,8 +46,15 @@ THE LISTS ARE SERVED. A custom domain serves every key in the bucket, so
     python publish_r2.py upload --site ../_site --lock /data/var/publish.lock [--verify]
     python publish_r2.py upload --site ../_site --dry-run
 
-Credentials and the bucket come from the environment: R2_ACCOUNT_ID, R2_BUCKET,
-R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY. A dry run without them only prints the plan.
+    python publish_r2.py put-page build-log.html PATH
+
+put-page stores one page outside any build: Stelis's build log, which the nightly writes
+after it has published. No list names it, so no publish deletes it.
+
+The bucket comes from R2_ACCOUNT_ID and R2_BUCKET. The key comes from R2_ACCESS_KEY_ID and
+R2_SECRET_ACCESS_KEY, or else from the files access-key-id and secret-access-key in
+R2_CREDENTIALS_DIR, which is how the nightly gets it (infra/hostess/nightly.sh). A dry
+run without them only prints the plan.
 """
 
 from __future__ import annotations
@@ -161,6 +168,7 @@ def _md5(path: Path) -> str:
 def plan_site(site: Path) -> list[Entry]:
     """Every object a publish of SITE stores, or PublishError naming what cannot be
     published as it stands."""
+    site = site.resolve()  # in the nightly image, /app/_site is a link to /data/site
     if not (site / "index.html").is_file():
         raise PublishError(f"{site} has no index.html; is it a built _site?")
     entries: list[Entry] = []
@@ -222,6 +230,34 @@ class Bucket(Protocol):
     def delete(self, keys: list[str]) -> None: ...
 
 
+def _credentials(environ=os.environ) -> tuple[str, str]:
+    """The key's ID and secret, from the environment or from R2_CREDENTIALS_DIR. Never
+    printed: errors name the variable or file, not its value."""
+    if environ.get("R2_ACCESS_KEY_ID") and environ.get("R2_SECRET_ACCESS_KEY"):
+        return environ["R2_ACCESS_KEY_ID"], environ["R2_SECRET_ACCESS_KEY"]
+    folder = environ.get("R2_CREDENTIALS_DIR")
+    if not folder:
+        raise PublishError("no R2 key: set R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY, or R2_CREDENTIALS_DIR")
+    values = []
+    for name in ("access-key-id", "secret-access-key"):
+        try:
+            value = (Path(folder) / name).read_text().strip()
+        except OSError as e:
+            raise PublishError(f"cannot read {folder}/{name}: {e.strerror}") from None
+        if not value:
+            raise PublishError(f"{folder}/{name} is empty")
+        values.append(value)
+    return values[0], values[1]
+
+
+def have_credentials(environ=os.environ) -> bool:
+    try:
+        _credentials(environ)
+    except PublishError:
+        return False
+    return bool(environ.get("R2_ACCOUNT_ID") and environ.get("R2_BUCKET"))
+
+
 class R2Bucket:
     """The bucket, through R2's S3-compatible API."""
 
@@ -229,20 +265,17 @@ class R2Bucket:
         import boto3
         from botocore.config import Config
 
-        missing = [
-            name
-            for name in ("R2_ACCOUNT_ID", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")
-            if not environ.get(name)
-        ]
+        missing = [name for name in ("R2_ACCOUNT_ID", "R2_BUCKET") if not environ.get(name)]
         if missing:
             raise PublishError("not set: " + ", ".join(missing))
+        key_id, secret = _credentials(environ)
         self.name = environ["R2_BUCKET"]
         self.s3 = boto3.client(
             "s3",
             endpoint_url=f"https://{environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com",
             region_name="auto",
-            aws_access_key_id=environ["R2_ACCESS_KEY_ID"],
-            aws_secret_access_key=environ["R2_SECRET_ACCESS_KEY"],
+            aws_access_key_id=key_id,
+            aws_secret_access_key=secret,
             # boto3 adds checksum headers by default since 1.36; send only what R2
             # needs, and rely on Content-MD5, which R2 checks, for integrity.
             config=Config(
@@ -550,6 +583,17 @@ def publish(
     return True
 
 
+def put_page(bucket: Bucket, key: str, path: Path, out=sys.stdout) -> None:
+    """Store one page that no build contains, such as Stelis's build log."""
+    if key.startswith(PROTECTED) or "/" in key:
+        raise PublishError(f"put-page stores a page at the top of the site, not {key}")
+    content_type = CONTENT_TYPES.get(path.suffix)
+    if content_type is None:
+        raise PublishError(f"no Content-Type for {path.suffix}")
+    bucket.put(Entry(key, path, content_type, REVALIDATE, None, _md5(path), False))
+    print(f"publish_r2: stored {key}", file=out)
+
+
 def _build_id(site: Path) -> str | None:
     try:
         return json.loads((site / "data" / "manifest.json").read_text()).get("build_id")
@@ -565,15 +609,25 @@ def main(argv: list[str] | None = None) -> int:
     up.add_argument("--lock", type=Path, help="publish.lock, which the caller must hold")
     up.add_argument("--verify", action="store_true", help="check every object's bytes and headers")
     up.add_argument("--dry-run", action="store_true", help="print what would change; write nothing")
+    page = sub.add_parser("put-page", help="store one page that no build contains")
+    page.add_argument("key")
+    page.add_argument("path", type=Path)
     args = parser.parse_args(argv)
+
+    if args.command == "put-page":
+        try:
+            put_page(R2Bucket(), args.key, args.path)
+        except PublishError as e:
+            print(f"publish_r2: FAILED: {e}", file=sys.stderr)
+            return 1
+        return 0
 
     try:
         if not args.dry_run:
             if args.lock is None:
                 raise PublishError("--lock is required except for a dry run")
             require_lock(args.lock)
-        have_credentials = all(os.environ.get(n) for n in ("R2_ACCOUNT_ID", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"))
-        bucket = R2Bucket() if (have_credentials or not args.dry_run) else None
+        bucket = R2Bucket() if (have_credentials() or not args.dry_run) else None
         ok = publish(args.site, bucket, verify=args.verify, dry_run=args.dry_run)
     except PublishError as e:
         print(f"publish_r2: FAILED: {e}", file=sys.stderr)
