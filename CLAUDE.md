@@ -150,7 +150,9 @@ linked ADR — read it before changing anything an entry calls load-bearing.
     serves tiles, because Cache Storage has no range semantics. The ~288 MB download is
     OPT-IN and INSTALLED-ONLY (an installed iOS PWA has its own storage bucket, so a
     tab's bytes are invisible to it). `localStorage['beeatlas-basemap-offline']='off'`
-    reverts to online-only. Manifests are CACHE-FIRST with deferred revalidation, never
+    reverts to online-only. The map draws from the archives a device HOLDS, not the ones
+    the manifest names, until the newer ones are downloaded (`drawableManifest`), so a
+    publish cannot blank an offline map. Manifests are CACHE-FIRST with deferred revalidation, never
     `navigator.onLine`-guarded — on a real iPhone onLine still read true at 110 ms.
     **Debugging this area:** on-device, account menu → **Diagnostics**
     (`src/diagnostics.ts`) — an installed PWA has no console. Automated cold start:

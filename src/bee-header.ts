@@ -812,7 +812,9 @@ export class BeeHeader extends LitElement {
 
     const mb = (bytes: number) => (bytes / 1_048_576).toFixed(0);
 
-    if (bs.primed) {
+    // Offline, an older download is as ready as a current one: it is what the map
+    // draws from, and there is no fetching the newer one from here.
+    if (bs.primed || (bs.drawable && this.offline)) {
       return html`<div class="menu-status"><span style="color: var(--accent)">✓</span> Offline maps ready</div>`;
     }
     if (bs.downloading) {
@@ -838,13 +840,15 @@ export class BeeHeader extends LitElement {
     }
     // A partial set — the vector basemap primed but terrain not, or an
     // interrupted run — resumes at the next whole archive rather than restarting.
+    // With a whole older set stored it is an update: the map keeps drawing from that
+    // set until the newer one has arrived.
     const remaining = Math.max(0, bs.totalBytes - bs.primedBytes);
     return html`
       <button class="menu-row" @click=${this._onBasemapDownload}>
         <svg class="menu-row__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
         </svg>
-        ${bs.primedBytes > 0 ? 'Resume offline maps' : 'Download offline maps'} · ${mb(remaining)} MB
+        ${bs.drawable ? 'Update offline maps' : bs.primedBytes > 0 ? 'Resume offline maps' : 'Download offline maps'} · ${mb(remaining)} MB
       </button>
     `;
   }

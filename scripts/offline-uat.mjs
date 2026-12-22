@@ -353,6 +353,45 @@ if (PRIME) {
     pannedNet.slice(0, 3).join(', '),
   );
 }
+
+// A publish must not take a downloaded map away (beeatlas-iylk). Make the cached
+// manifest name archives this device does not have, as it does once a new basemap has
+// been published, and start cold again: the map must draw from the ones it does have.
+if (PRIME) {
+  const older = await page.evaluate(async () => {
+    const cache = await caches.open('basemap-manifest');
+    const [req] = await cache.keys();
+    const text = await (await cache.match(req)).text();
+    const next = text.replace(/\d{8}\.pmtiles/g, '20991231.pmtiles');
+    await cache.put(req, new Response(next, { headers: { 'content-type': 'application/json' } }));
+    return next !== text;
+  });
+  await page.goto('about:blank');
+  await page.goto(URL_, { waitUntil: 'domcontentloaded' });
+  const drawn = await page.evaluate(async () => {
+    const beeMap = () => document.querySelector('bee-atlas')?.shadowRoot?.querySelector('bee-map');
+    let sources = {};
+    for (let i = 0; i < 60; i++) {
+      const m = beeMap()?._map;
+      sources = Object.fromEntries(Object.entries(m?.getStyle?.()?.sources ?? {})
+        .filter(([, v]) => typeof v.url === 'string' && v.url.startsWith('pmtiles://'))
+        .map(([k, v]) => [k, { archive: v.url.split('/').pop(), loaded: m.isSourceLoaded(k) }]));
+      if (Object.keys(sources).length && Object.values(sources).every((s) => s.loaded)) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return {
+      sources,
+      label: beeMap()?.shadowRoot?.querySelector('.offline-basemap-label')?.textContent?.trim() ?? null,
+    };
+  });
+  const list = Object.values(drawn.sources);
+  check(
+    'after a publish, the map still draws offline from the downloaded archives',
+    older && list.length > 0 && drawn.label === null
+      && list.every((s) => s.loaded && !s.archive.includes('20991231')),
+    JSON.stringify(drawn),
+  );
+}
 check('no uncaught page errors', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
 
 // The offline half of the boundary. Reading requires a network, permanently and by

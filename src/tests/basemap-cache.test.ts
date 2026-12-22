@@ -4,11 +4,13 @@
 // sitting in Cache Storage is unreachable.
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
+  drawableManifest,
   loadBasemapManifest,
   registerPrimedArchives,
   BlobSource,
   BASEMAP_MANIFEST_CACHE,
   BASEMAP_ARCHIVE_CACHE,
+  BASEMAP_OFFLINE_FLAG,
 } from '../basemap-cache.ts';
 import {
   basemapArchiveUrls,
@@ -50,6 +52,7 @@ function installFakeCaches(): Map<string, Map<string, Response>> {
   vi.stubGlobal('caches', {
     open: async (name: string) => ({
       put: async (url: string, resp: Response) => { bucket(name).set(url, resp); },
+      keys: async () => [...bucket(name).keys()].map((url) => ({ url })),
     }),
     // .clone(), because real Cache Storage hands out a fresh body every time and
     // this code reads the same entry more than once per session (cache-first read,
@@ -264,5 +267,60 @@ describe('a primed archive is read locally instead of over the network', () => {
     });
     const protocol = fakeProtocol();
     expect(await registerPrimedArchives(protocol as never, MANIFEST, { origin: ORIGIN })).toBe(0);
+  });
+});
+
+describe('a downloaded map outlives the publish that supersedes it (beeatlas-iylk)', () => {
+  const OLD_VECTOR = `${ORIGIN}/basemap/tiles/wa-20260501.pmtiles`;
+  const OLD_TERRAIN = `${ORIGIN}/basemap/tiles/wa-terrain-20260501.pmtiles`;
+  const [VECTOR, TERRAIN] = basemapArchiveUrls(MANIFEST, { origin: ORIGIN }) as [string, string];
+
+  const store = (...urls: string[]) => {
+    buckets.set(BASEMAP_ARCHIVE_CACHE, new Map(urls.map((u) => [u, new Response('x')])));
+  };
+  const drawn = async () =>
+    basemapArchiveUrls(await drawableManifest(MANIFEST, { origin: ORIGIN }), { origin: ORIGIN });
+
+  afterEach(() => localStorage.clear());
+
+  test('the style and the reader both follow the stored archives', async () => {
+    store(OLD_VECTOR, OLD_TERRAIN);
+    const manifest = await drawableManifest(MANIFEST, { origin: ORIGIN });
+    const sources = Object.values(buildBasemapStyle(manifest, { origin: ORIGIN }).sources);
+    expect(sources.map((s) => (s as { url: string }).url).sort())
+      .toEqual([OLD_VECTOR, OLD_TERRAIN].map((u) => `pmtiles://${u}`).sort());
+
+    const keys: string[] = [];
+    const protocol = { add: (p: { source: { getKey(): string } }) => keys.push(p.source.getKey()) };
+    expect(await registerPrimedArchives(protocol as never, manifest, { origin: ORIGIN })).toBe(2);
+    expect(keys.sort()).toEqual([OLD_VECTOR, OLD_TERRAIN].sort());
+  });
+
+  test('each kind is chosen on its own', async () => {
+    // The common publish: a new vector archive, the terrain unchanged.
+    store(OLD_VECTOR, TERRAIN);
+    expect(await drawn()).toEqual([OLD_VECTOR, TERRAIN]);
+  });
+
+  test('the current archive wins as soon as it is stored', async () => {
+    store(OLD_VECTOR, OLD_TERRAIN, VECTOR);
+    expect(await drawn()).toEqual([VECTOR, OLD_TERRAIN]);
+  });
+
+  test('of two older archives the newest is drawn', async () => {
+    store(`${ORIGIN}/basemap/tiles/wa-20260201.pmtiles`, OLD_VECTOR, TERRAIN);
+    expect(await drawn()).toEqual([OLD_VECTOR, TERRAIN]);
+  });
+
+  test('a stored terrain archive never stands in for the vector one', async () => {
+    store(OLD_TERRAIN);
+    expect(await drawn()).toEqual([VECTOR, OLD_TERRAIN]);
+  });
+
+  test('nothing stored, or the kill switch, leaves the published manifest alone', async () => {
+    expect(await drawn()).toEqual([VECTOR, TERRAIN]);
+    store(OLD_VECTOR, OLD_TERRAIN);
+    localStorage.setItem(BASEMAP_OFFLINE_FLAG, 'off');
+    expect(await drawn()).toEqual([VECTOR, TERRAIN]);
   });
 });

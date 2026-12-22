@@ -33,7 +33,7 @@ import {
   buildBasemapStyle,
   type BasemapManifest,
 } from './basemap-style.ts';
-import { loadBasemapManifest, registerPrimedArchives } from './basemap-cache.ts';
+import { drawableManifest, loadBasemapManifest, registerPrimedArchives } from './basemap-cache.ts';
 
 // Default Washington State view
 const DEFAULT_LON = -120.5;
@@ -169,7 +169,8 @@ export class BeeMap extends LitElement {
    * tile-by-tile cache that no longer exists and that Mapbox's terms did not
    * license anyway (docs/adr/0001). Now a primed device has a full basemap
    * offline and must be told nothing at all; only an unprimed one gets a pointer
-   * to where the download lives.
+   * to where the download lives. A device holding an older download counts as primed:
+   * the map draws from it (drawableManifest).
    */
   @property({ attribute: false }) basemapPrimed = false;
 
@@ -534,8 +535,10 @@ export class BeeMap extends LitElement {
    * occurrence layers render either way.
    */
   private async _resolveBasemapStyle(): Promise<maplibregl.StyleSpecification | null> {
-    const manifest = await loadBasemapManifest();
-    if (!manifest) return null;
+    const published = await loadBasemapManifest();
+    if (!published) return null;
+    // What this device has downloaded, where that is older than what is published.
+    const manifest = await drawableManifest(published, { origin: location.origin });
     this._basemapManifest = manifest;
     try {
       const style = buildBasemapStyle(manifest, { origin: location.origin });
