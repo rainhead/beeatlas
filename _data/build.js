@@ -35,10 +35,8 @@ function gitSha() {
  * `_scaffold-check/index.html` is an orphan diagnostic, but it is also the ONLY
  * file that differs between any two builds of the same inputs — ADR 0017 measured
  * exactly that while proving a scoped render equivalent to a full one, and had to
- * carve it out as an exception. Once the render is a Stelis graph node whose
- * identity is a tree digest over the page tree (stelis st-hdm), one wall-clock
- * stamp anywhere in that tree means the artifact can never cut off, and every
- * downstream step reruns on every build forever.
+ * carve it out as an exception. With the stamp fixed, two builds can be compared
+ * byte for byte, with no exceptions to remember.
  *
  * data/feeds.py and data/topology_postprocess.py already honor it for the same
  * reason. This also extends the rule ADR 0019 stated for the bundle — "nothing

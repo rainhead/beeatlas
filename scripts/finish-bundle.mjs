@@ -2,10 +2,9 @@
 /**
  * finish-bundle.mjs — make `_site/assets` be EXACTLY what the Vite manifest names.
  *
- * Split out of scripts/build-app.mjs (beeatlas-8df → stelis st-hdm) so that
- * *producing the bundle* and *deciding whether to produce it* are different jobs.
- * The decision is a cache question and is moving to Stelis, which owns
- * content-addressed skipping; this part is not a cache at all. It is the producer
+ * Split out of scripts/build-app.mjs (beeatlas-8df) so that *producing the bundle* and
+ * *deciding whether to produce it* are different jobs. The decision is a cache question
+ * and stays in build-app.mjs; this part is not a cache at all. It is the producer
  * finishing its own output, and it has to run on every path that leaves a bundle
  * behind:
  *

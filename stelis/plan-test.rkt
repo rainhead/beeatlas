@@ -20,25 +20,20 @@
 
 ;; 1. The whole point: occurrences.db prunes the post-dbt tail (the 11 export/
 ;;    render/gate steps + place-marts, which serves those exports, not the db).
-;;    app-bundle is pruned for a different reason from all the others: it is not
-;;    DOWNSTREAM of occurrences.db, it is disconnected from it entirely — the
-;;    bundle has no data inputs at all (st-hdm step 2), so no data target ever
-;;    reaches it.
-;;    precompress is pruned for the ordinary reason, and is worth a word anyway:
-;;    it CONSUMES occurrences.db (st-ljy), so it is downstream of the target rather
+;;    precompress is worth a word: it CONSUMES occurrences.db (st-ljy), so it is downstream of the target rather
 ;;    than upstream of it — building the db does not compress it.
 (check-equal? (list->set pruned)
               (set 'dedup-candidates 'dedup-gate 'topology-postprocess
                    'species-export 'species-maps 'places-export 'taxon-presence-export
                    'collectors-export 'collectors-events-export
                    'taxon-reasoning
-                   'places-maps 'feeds 'place-marts 'app-bundle 'precompress)
+                   'places-maps 'feeds 'place-marts 'precompress)
               "occurrences.db prunes the post-dbt export/render/gate tail")
 
 (check-equal? (length ordered) 26
               "26 tasks upstream of occurrences.db (+ the integrity gate st-0vz, + the correction drift gate st-t4t, + dem-elevation beeatlas-sn8, + inat-expert beeatlas-9sy, + plant-genus-families st-d64)")
-(check-equal? (+ (length ordered) (set-count pruned)) 41
-              "41 tasks total (+ taxon-reasoning st-ozp, + corrections-drift-gate st-t4t, + dem-elevation beeatlas-sn8, + taxon-presence-export beeatlas-0of.2, + app-bundle st-hdm, + precompress st-ljy, + inat-expert beeatlas-9sy, + plant-genus-families st-d64)")
+(check-equal? (+ (length ordered) (set-count pruned)) 40
+              "40 tasks total (+ taxon-reasoning st-ozp, + corrections-drift-gate st-t4t, + dem-elevation beeatlas-sn8, + taxon-presence-export beeatlas-0of.2, + precompress st-ljy, + inat-expert beeatlas-9sy, + plant-genus-families st-d64)")
 
 ;; 2. Target producer, the dbt hinge, and gates-via-token are all present.
 (for ([t (in-list '(generate-sqlite dbt-build taxa-download
