@@ -175,3 +175,8 @@ SELECT
     species_count,
     member_taxon_ids
 FROM subfamily_rollup
+
+-- Orders all four rollups. Without it the row order follows DuckDB's parallel execution
+-- and the file's bytes differ on every build (beeatlas-bdt7), so Stelis, which decides
+-- by bytes, reran what reads it. ALL, as in occurrences.sql, needs no key to be unique.
+ORDER BY ALL
