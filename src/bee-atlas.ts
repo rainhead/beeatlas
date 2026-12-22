@@ -24,6 +24,7 @@ import { openDiagnostics } from './diagnostics.ts';
 import {
   computeBasemapState,
   primeBasemap,
+  pruneSupersededArchives,
   type BasemapOfflineState,
   type BasemapPrimeProgressDetail,
 } from './basemap-prime.ts';
@@ -682,7 +683,7 @@ bee-map {
             .filterState=${this._filterState}
             .hiddenTiers=${this._filterState.hiddenTiers}
             .offline=${this._offline}
-            .basemapPrimed=${this._basemapState?.primed ?? false}
+            .basemapPrimed=${this._basemapState?.drawable ?? false}
             @view-moved=${this._onViewMoved}
             @map-click-occurrence=${this._onOccurrenceClick}
             @map-click-region=${this._onRegionClick}
@@ -921,6 +922,8 @@ bee-map {
     window.addEventListener('sw-update-available', this._onSwUpdateAvailable);
     window.addEventListener('basemap-prime-progress', this._onBasemapProgress);
     window.addEventListener('basemap-state-changed', this._onBasemapStateChanged);
+    // At launch only, never later: see pruneSupersededArchives.
+    void loadBasemapManifest().then((m) => m && pruneSupersededArchives(m));
     this.addEventListener('basemap-download-requested', this._onBasemapDownloadRequested);
     this.addEventListener('diagnostics-requested', this._onDiagnosticsRequested);
     this._refreshBasemapState();
@@ -1695,7 +1698,7 @@ bee-map {
   // device's state on an installed PWA, which has no address bar and no console.
   private _onDiagnosticsRequested = () => { openDiagnostics(); };
 
-  /** Recompute the offer's state — on mount, and whenever install status flips. */
+  /** Recompute the offer's state — on mount, and whenever the network comes back. */
   private _refreshBasemapState = () => {
     void (async () => {
       this._basemapState = await computeBasemapState(await loadBasemapManifest());

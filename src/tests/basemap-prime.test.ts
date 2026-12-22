@@ -10,6 +10,7 @@ import {
   isInstalledPWA,
   plannedArchives,
   primeBasemap,
+  pruneSupersededArchives,
   type BasemapOfflineState,
   type BasemapPrimeProgressDetail,
 } from '../basemap-prime.ts';
@@ -217,13 +218,16 @@ describe('a republished archive replaces rather than accumulates', () => {
   const NEXT_VECTOR = `${ORIGIN}/basemap/tiles/wa-20261101.pmtiles`;
   const NEXT_TERRAIN = `${ORIGIN}/basemap/tiles/wa-terrain-20261101.pmtiles`;
 
-  test('the superseded generation is evicted', async () => {
+  test('the superseded generation is evicted at the next launch', async () => {
     stubStreamingFetch({ [VECTOR]: 1000, [TERRAIN]: 500 });
     await primeBasemap(MANIFEST, { origin: ORIGIN });
 
     stubStreamingFetch({ [NEXT_VECTOR]: 1100, [NEXT_TERRAIN]: 550 });
     await primeBasemap(NEXT, { origin: ORIGIN });
+    // Not yet: the map that is open now is still drawing from it (beeatlas-iylk).
+    expect(archives.has(VECTOR)).toBe(true);
 
+    await pruneSupersededArchives(NEXT, { origin: ORIGIN });
     // Quarterly republishes would otherwise pile up a gigabyte a year.
     expect([...archives.keys()].sort()).toEqual([NEXT_VECTOR, NEXT_TERRAIN].sort());
   });
@@ -236,6 +240,7 @@ describe('a republished archive replaces rather than accumulates', () => {
     // device with no basemap at all — worse than a stale one.
     stubStreamingFetch({});
     await primeBasemap(NEXT, { origin: ORIGIN });
+    await pruneSupersededArchives(NEXT, { origin: ORIGIN });
     expect(archives.has(VECTOR)).toBe(true);
   });
 
@@ -250,6 +255,7 @@ describe('a republished archive replaces rather than accumulates', () => {
 
     stubStreamingFetch({ [NEXT_VECTOR]: 1100 }); // NEXT_TERRAIN 404s
     await primeBasemap(NEXT, { origin: ORIGIN });
+    await pruneSupersededArchives(NEXT, { origin: ORIGIN });
 
     expect(archives.has(TERRAIN)).toBe(true);
     expect(archives.has(VECTOR)).toBe(true);
@@ -258,7 +264,28 @@ describe('a republished archive replaces rather than accumulates', () => {
     // …and it self-heals as soon as a complete set lands.
     stubStreamingFetch({ [NEXT_VECTOR]: 1100, [NEXT_TERRAIN]: 550 });
     await primeBasemap(NEXT, { origin: ORIGIN });
+    await pruneSupersededArchives(NEXT, { origin: ORIGIN });
     expect([...archives.keys()].sort()).toEqual([NEXT_VECTOR, NEXT_TERRAIN].sort());
+  });
+
+  test('a device holding the older set is drawable, but not primed', async () => {
+    // What the menu turns on: an offer to update, never a claim that there is no map.
+    archives.set(VECTOR, new Response('v'));
+    archives.set(TERRAIN, new Response('t'));
+    const state = await computeBasemapState(NEXT, { origin: ORIGIN });
+    expect(state).toMatchObject({ primed: false, drawable: true, primedBytes: 0 });
+  });
+
+  test('an older vector archive with no terrain at all is not drawable', async () => {
+    archives.set(VECTOR, new Response('v'));
+    expect((await computeBasemapState(NEXT, { origin: ORIGIN })).drawable).toBe(false);
+  });
+
+  test('the kill switch leaves stored archives alone', async () => {
+    for (const url of [VECTOR, NEXT_VECTOR, NEXT_TERRAIN]) archives.set(url, new Response('x'));
+    localStorage.setItem(BASEMAP_OFFLINE_FLAG, 'off');
+    await pruneSupersededArchives(NEXT, { origin: ORIGIN });
+    expect(archives.size).toBe(3);
   });
 });
 

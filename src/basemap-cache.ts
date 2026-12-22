@@ -21,8 +21,10 @@
 
 import { PMTiles, type Protocol } from 'pmtiles';
 import {
+  basemapArchiveUrl,
   basemapArchiveUrls,
   basemapManifestUrl,
+  DEFAULT_REGION,
   parseBasemapManifest,
   type BasemapManifest,
 } from './basemap-style.ts';
@@ -287,6 +289,72 @@ export async function cachedArchive(url: string): Promise<Blob | null> {
     console.warn('[basemap] could not read primed archive:', url, err);
     return null;
   }
+}
+
+/** The archive names stored on this device, newest first. */
+async function storedArchiveNames(origin: string): Promise<string[]> {
+  if (typeof caches === 'undefined') return [];
+  try {
+    const cache = await caches.open(BASEMAP_ARCHIVE_CACHE);
+    const base = basemapArchiveUrl(origin, '');
+    return (await cache.keys())
+      .map((r) => r.url)
+      .filter((url) => url.startsWith(base))
+      .map((url) => url.slice(base.length))
+      .sort()
+      .reverse();
+  } catch (err) {
+    console.warn('[basemap] could not list stored archives:', err);
+    return [];
+  }
+}
+
+/** An archive's name without its build date: `wa-` or `wa-terrain-`. */
+const archiveKind = (name: string): string => name.replace(/\d{8}\.pmtiles$/, '');
+
+/**
+ * The manifest this device should DRAW from: the published one, except that where
+ * it names an archive that is not stored here and an older one of the same kind is,
+ * the older one takes its place (beeatlas-iylk).
+ *
+ * Without this, publishing a new basemap took the map away from everyone who had
+ * downloaded it. The next launch after the manifest refreshed named an archive the
+ * device did not have, so the map went to the network for it, and offline it was
+ * blank — with 288 MB of perfectly good map still in storage and nothing said.
+ *
+ * It applies online too. The launch cannot tell whether it is online (see
+ * loadBasemapManifest), and a signal lost later in the session must not take the
+ * map with it. The account menu offers the newer archive; downloading it is what
+ * moves the map on.
+ *
+ * Worked out from what is stored, not from a note made at download time, so it also
+ * holds for a download made before this code existed. Only the names change: zoom
+ * limits come from the archive's own header, and nothing reads `bytes` here.
+ */
+export async function drawableManifest(
+  manifest: BasemapManifest,
+  options: { region?: string; origin?: string } = {},
+): Promise<BasemapManifest> {
+  const region = options.region ?? DEFAULT_REGION;
+  const entry = manifest.regions[region];
+  if (!entry || !basemapOfflineEnabled()) return manifest;
+  const stored = await storedArchiveNames(options.origin ?? location.origin);
+  const pick = (current: string): string => {
+    if (stored.includes(current)) return current;
+    return stored.find((name) => archiveKind(name) === archiveKind(current)) ?? current;
+  };
+  return {
+    regions: {
+      ...manifest.regions,
+      [region]: {
+        ...entry,
+        archive: pick(entry.archive),
+        ...(entry.terrain && {
+          terrain: { ...entry.terrain, archive: pick(entry.terrain.archive) },
+        }),
+      },
+    },
+  };
 }
 
 /**

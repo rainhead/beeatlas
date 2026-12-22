@@ -219,6 +219,35 @@ Decided 2026-08-03, with the cause known, not to pay that: the map works
 completely offline and the dialog is dismissible. Prompt update discovery is worth
 more while fixes are still shipping to field users.
 
+## Amendment (2026-12-22): a downloaded map outlives the publish that supersedes it
+
+§6 kept the old archives on the device until the new set was whole, but the style was
+always built from the published manifest, so nothing ever read them. Publishing
+`wa-20261221.pmtiles` showed what that meant: two launches later, a phone with the whole
+offline map named an archive it did not have, and drew nothing offline until its user
+found "Resume offline maps" and downloaded 243 MB. Nothing told them
+(`beeatlas-iylk`).
+
+**The map draws from what is stored.** `drawableManifest()` takes the published manifest
+and, for each kind of archive that is not stored in its current version, names the newest
+stored one instead. The style, the reader and the "no basemap offline" label all use the
+result. It applies online too: a launch cannot tell whether it is online (above), and a
+signal lost later must not take the map away. The cost is that a device keeps an older
+map until its user accepts the update.
+
+**It is worked out from the stored archives' names**, not from a note written when they
+were downloaded, so downloads made before this change are covered.
+
+**The account menu says "Update offline maps"** when a whole older set is stored, and
+"Offline maps ready" offline.
+
+**Superseded archives are evicted at the next launch**, not when the download finishes,
+because the open map may still be reading them. The rule in §6 is otherwise unchanged:
+nothing goes until the current set is whole.
+
+Rejected: downloading the new archive automatically, for §4's reasons; and only announcing
+the update in the menu, which leaves the map blank for anyone who does not look.
+
 ## Consequences
 
 - Storage stopped being the binding constraint on basemap scope. A future BC

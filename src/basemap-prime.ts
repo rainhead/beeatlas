@@ -26,6 +26,7 @@ import {
   BASEMAP_ARCHIVE_CACHE,
   basemapOfflineEnabled,
   cachedArchive,
+  drawableManifest,
 } from './basemap-cache.ts';
 import {
   basemapArchiveUrl,
@@ -51,6 +52,12 @@ export interface BasemapOfflineState {
   installed: boolean;
   /** Every archive the current manifest names is present locally. */
   primed: boolean;
+  /**
+   * The whole map can be drawn without a network. True when `primed`, and also when
+   * what is stored is an older download that a newer publish has superseded
+   * (drawableManifest) — the state in which the menu offers an update.
+   */
+  drawable: boolean;
   /** Bytes the full set costs, per the manifest. */
   totalBytes: number;
   /** Bytes already present locally. */
@@ -63,6 +70,7 @@ export const EMPTY_BASEMAP_STATE: BasemapOfflineState = {
   available: false,
   installed: false,
   primed: false,
+  drawable: false,
   totalBytes: 0,
   primedBytes: 0,
   downloading: false,
@@ -130,10 +138,18 @@ export async function computeBasemapState(
     if (await cachedArchive(a.url)) primedBytes += a.bytes;
     else missing++;
   }
+  const primed = planned.length > 0 && missing === 0;
+  let drawable = primed;
+  if (!primed && planned.length > 0) {
+    const drawn = plannedArchives(await drawableManifest(manifest, options), options);
+    const held = await Promise.all(drawn.map((a) => cachedArchive(a.url)));
+    drawable = held.every((blob) => blob !== null);
+  }
   return {
     available: planned.length > 0,
     installed,
-    primed: planned.length > 0 && missing === 0,
+    primed,
+    drawable,
     totalBytes: planned.reduce((s, a) => s + a.bytes, 0),
     primedBytes,
     downloading: _downloading,
@@ -207,6 +223,11 @@ async function primeArchive(
  * a republish REPLACE rather than accumulate: the superseded archive's URL simply
  * stops appearing in the manifest, so it stops being kept.
  *
+ * CALLED AT LAUNCH, NOT WHEN A DOWNLOAD FINISHES. Until the app is relaunched, the
+ * open map may still be drawing from the superseded archive (drawableManifest), and
+ * a Blob whose cache entry has been deleted is not something to rely on. At launch
+ * the map picks the new set, because it is whole, so nothing is reading the old one.
+ *
  * ONLY ONCE THE WHOLE NEW SET IS SAFELY STORED. Deleting first — or deleting
  * after a partial success — is how a quarterly republish leaves someone in the
  * field with no basemap at all because the replacement download failed halfway,
@@ -221,16 +242,24 @@ async function primeArchive(
  * a broken publish rather than a normal state, it self-heals on the next
  * complete prime, and it is logged rather than silent.
  */
-async function pruneSupersededArchives(keep: Set<string>): Promise<void> {
+export async function pruneSupersededArchives(
+  manifest: BasemapManifest,
+  options: { region?: string; origin?: string } = {},
+): Promise<void> {
+  // Off means neither read nor touched: the switch exists to be turned back on.
+  if (!basemapOfflineEnabled() || typeof caches === 'undefined') return;
+  const keep = new Set(plannedArchives(manifest, options).map((a) => a.url));
+  if (keep.size === 0) return;
   try {
     const cache = await caches.open(BASEMAP_ARCHIVE_CACHE);
     const present = new Set((await cache.keys()).map((r) => r.url));
     const incomplete = [...keep].filter((url) => !present.has(url));
     if (incomplete.length > 0) {
-      console.warn(
-        '[basemap] keeping superseded archives: the new set is incomplete',
-        incomplete,
-      );
+      // Every device that has not downloaded, or not yet updated, comes this way at
+      // each launch; only one that is holding something back is worth a line.
+      if (present.size > 0) {
+        console.info('[basemap] keeping stored archives: the current set is incomplete', incomplete);
+      }
       return;
     }
     for (const req of await cache.keys()) {
@@ -290,7 +319,6 @@ export async function primeBasemap(
       }
     }
 
-    await pruneSupersededArchives(new Set(planned.map((a) => a.url)));
     emitProgress({ received: runState.received, total: runState.total, archiveInFlight: null });
   } finally {
     _downloading = false;

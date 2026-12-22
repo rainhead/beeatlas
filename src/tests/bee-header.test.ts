@@ -240,3 +240,36 @@ describe('bee-header app menu', () => {
     expect(el.shadowRoot.querySelector('.account-avatar')).toBeNull();
   });
 });
+
+describe('the offline-maps row', () => {
+  const stored = { available: true, installed: true, primed: false, drawable: false, totalBytes: 303 * 1_048_576, primedBytes: 0, downloading: false };
+
+  const rowText = async (basemapState: object, offline = false) => {
+    await import('../bee-header.ts');
+    const el = document.createElement('bee-header') as any;
+    el.basemapState = { ...stored, ...basemapState };
+    el.offline = offline;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    el.shadowRoot.querySelector('.account-btn').click();
+    await el.updateComplete;
+    const text = el.shadowRoot.querySelector('.account-popover').textContent.replace(/\s+/g, ' ');
+    el.remove();
+    return text;
+  };
+
+  test('nothing stored offers a download, and part of a set offers to resume', async () => {
+    expect(await rowText({})).toContain('Download offline maps · 303 MB');
+    expect(await rowText({ primedBytes: 200 * 1_048_576 })).toContain('Resume offline maps · 103 MB');
+  });
+
+  test('a whole older set offers an update, and says ready when offline', async () => {
+    // beeatlas-iylk: the map still draws from the older set, so "resume" would be
+    // wrong online, and "connect to WiFi to download" would be wrong in the field.
+    const older = { drawable: true, primedBytes: 58 * 1_048_576 };
+    expect(await rowText(older)).toContain('Update offline maps · 245 MB');
+    const offline = await rowText(older, true);
+    expect(offline).toContain('Offline maps ready');
+    expect(offline).not.toContain('Connect to WiFi');
+  });
+});

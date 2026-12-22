@@ -215,8 +215,9 @@ local run meaningful at all. `--fresh` discards the profile; without it a stale
 service worker from the previous build keeps controlling the page. `pnpm run dev`
 is NOT a substitute: it serves no `/sw.js`, so there is nothing to test.
 
-Both should be **green** — chromium 14/14 with `--prime --fresh` (the two extra
-lines report each downloaded archive), webkit 4/4 with the offline half skipped
+Both should be **green** — chromium 15/15 with `--prime --fresh` (the two extra
+lines report each downloaded archive; the last check with `--prime` renames the archives
+in the cached manifest, as a new publish does, and starts cold again), webkit 4/4 with the offline half skipped
 and said so. They were both permanently red until `beeatlas-69s`; if you find
 yourself explaining away a failure, that is the bug, not the run.
 
