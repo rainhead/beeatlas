@@ -363,12 +363,47 @@ def test_a_list_naming_the_basemap_stops_deletions(tmp_path):
             "writer": "publish_r2",
             "published_at": "2025-10-01T00:00:00+00:00",
             "complete": True,
+            "completed_at": "2025-10-01T01:00:00+00:00",
             "files": {"basemap/tiles/wa-20260101.pmtiles": {"md5": "m", "hashed": True}},
         }
     }
     out = io.StringIO()
     assert publish(make_site(tmp_path), bucket, now=T0, out=out) is False
     assert "basemap/tiles/wa-20260101.pmtiles" in bucket.objects
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        lambda v: v["files"]["sw.js"].pop("hashed"),
+        lambda v: v.update(complete="false"),
+        lambda v: v.pop("completed_at"),
+        lambda v: v.update(published_at="2026-12-01T11:00:00"),
+    ],
+)
+def test_a_malformed_list_uploads_everything_and_deletes_nothing(tmp_path, damage):
+    bucket = FakeBucket()
+    run(make_site(tmp_path / "a", extra={"places/gone.html": "x"}), bucket)
+    (record_key,) = bucket.list_keys(".publish/")
+    damage(bucket.objects[record_key]["json"])
+    bucket.log.clear()
+    out = io.StringIO()
+    assert publish(make_site(tmp_path / "b"), bucket, now=T0 + timedelta(days=1), out=out) is False
+    assert bucket.deletes() == []
+    assert "sw.js" in bucket.puts()
+
+
+def test_a_replaced_list_counts_its_30_days_from_when_its_successor_completed(tmp_path):
+    bucket = FakeBucket()
+    old = f"data/occurrences-{H1}.db"
+    run(make_site(tmp_path / "a", data_hash=H1), bucket)
+    # B starts on day 1 and takes three hours to complete
+    times = iter([T0 + timedelta(days=1), T0 + timedelta(days=1, hours=3)])
+    publish(make_site(tmp_path / "b", data_hash=H2), bucket, clock=lambda: next(times), out=io.StringIO())
+    run(make_site(tmp_path / "c", data_hash=H2), bucket, now=T0 + timedelta(days=31, hours=1))
+    assert old in bucket.objects
+    run(make_site(tmp_path / "d", data_hash=H2), bucket, now=T0 + timedelta(days=31, hours=4))
+    assert old not in bucket.objects
 
 
 def test_a_clock_behind_the_newest_list_stops_the_publish(tmp_path):

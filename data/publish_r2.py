@@ -336,18 +336,46 @@ class Record:
     key: str
     published_at: datetime
     complete: bool
+    completed_at: datetime | None
     files: dict[str, dict]
 
 
+def _when(value) -> datetime:
+    moment = datetime.fromisoformat(value)
+    if moment.tzinfo is None:
+        raise ValueError(f"{value!r} has no time zone")
+    return moment
+
+
 def _read_record(bucket: Bucket, key: str) -> Record:
+    """One publish list, checked field by field: any list this module would not have
+    written raises, so that it counts as unreadable and stops every deletion."""
     value = bucket.get_json(key)
-    if value.get("writer") != WRITER:
+    if not isinstance(value, dict) or value.get("writer") != WRITER:
         raise PublishError(f"{key} was not written by {WRITER}")
-    files = dict(value["files"])
+    try:
+        complete = value["complete"]
+        if not isinstance(complete, bool):
+            raise ValueError("complete is not true or false")
+        files = value["files"]
+        if not isinstance(files, dict):
+            raise ValueError("files is not an object")
+        for name, f in files.items():
+            if not (isinstance(f, dict) and isinstance(f.get("md5"), str) and isinstance(f.get("hashed"), bool)):
+                raise ValueError(f"the entry for {name!r} lacks md5 or hashed")
+        record = Record(
+            key,
+            _when(value["published_at"]),
+            complete,
+            _when(value["completed_at"]) if complete else None,
+            files,
+        )
+    except (KeyError, TypeError, ValueError) as e:
+        raise PublishError(f"{key} is malformed: {e}") from None
     protected = [k for k in files if k.startswith(PROTECTED)]
     if protected:
         raise PublishError(f"{key} names files no site publish owns: {protected[:3]}")
-    return Record(key, datetime.fromisoformat(value["published_at"]), bool(value["complete"]), files)
+    return record
 
 
 def read_records(bucket: Bucket) -> list[Record]:
@@ -389,8 +417,8 @@ def _deletions(
     """(stable files, hashed files, publish lists) to delete once this publish is
     complete.
 
-    A list stops being live when a complete publish replaces it: the next complete
-    list after it, or this publish. Its hashed files are kept until 30 days after
+    A list stops being live when a complete publish replaces it: when the next
+    complete list after it finished uploading, or now, for this publish. Its hashed files are kept until 30 days after
     that, so a reader holding a page from it, or from the publish before a long gap,
     still finds them. Stable files are taken from every list still kept, so a
     deletion that failed is tried again by the next publish."""
@@ -400,7 +428,7 @@ def _deletions(
     cutoff = now - KEEP
     replaced_at = {}
     for i, r in enumerate(records):
-        later = [s.published_at for s in records[i + 1 :] if s.complete]
+        later = [s.completed_at for s in records[i + 1 :] if s.complete]
         replaced_at[r.key] = later[0] if later else now
     stale_stable = sorted({k for r in records for k, f in r.files.items() if not f["hashed"]} - current)
     live = [r for r in records if replaced_at[r.key] >= cutoff]
@@ -425,6 +453,7 @@ def publish(
     bucket: Bucket | None,
     *,
     now: datetime | None = None,
+    clock=None,
     verify: bool = False,
     dry_run: bool = False,
     out=sys.stdout,
@@ -432,7 +461,10 @@ def publish(
     """Publish SITE to BUCKET. A dry run with no bucket prints only the plan. False
     when the publish lists could not be read: every file was uploaded, but nothing
     was deleted, and an operator needs to look."""
-    now = now or datetime.now(UTC)
+    # NOW (tests) fixes the time; CLOCK (tests) supplies it at each reading.
+    if clock is None:
+        clock = (lambda: now) if now else (lambda: datetime.now(UTC))
+    now = clock()
     entries = plan_site(site)
     by_phase = [[e for e in entries if e.phase == i] for i in range(len(PHASES))]
     total = sum(e.source.stat().st_size for e in entries)
@@ -448,7 +480,8 @@ def publish(
     except Exception as e:  # noqa: BLE001 — any failure means: upload all, delete nothing
         print(f"publish_r2: WARNING: cannot read the publish lists ({e}); uploading every file and deleting nothing", file=out)
         records, records_ok = [], False
-    if records and now <= records[-1].published_at:
+    newest = max((t for r in records for t in (r.published_at, r.completed_at) if t), default=None)
+    if newest and now <= newest:
         raise PublishError(
             f"the clock reads {now.isoformat()}, not after the newest publish list "
             f"({records[-1].key}); a list from the future would be trusted as current"
@@ -490,6 +523,7 @@ def publish(
             _put_all(bucket, wanted)
             print(f"publish_r2: uploaded {name} ({len(wanted)})", file=out)
     listing["complete"] = True
+    listing["completed_at"] = clock().isoformat()
     bucket.put_json(record_key, listing)
 
     if not records_ok:
