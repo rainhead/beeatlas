@@ -99,15 +99,18 @@ assuming them.
 
 Two things need zone settings, because a bucket has no notion of a folder's index or a redirect:
 
-- **A folder's `index.html`.** The site's links already name `/index.html` explicitly
-  (`_pages/collector-detail.njk`), a habit from the CloudFront years, so only `/` and a bare
-  folder link typed by hand need it. One URL rewrite rule appends `index.html` to a path ending in
-  `/`. `/index.html` itself is answered without a redirect, as `src/sw.ts` requires.
+- **A folder's `index.html`.** Collector pages are linked as `/collectors/<login>/index.html`
+  (`_pages/collector-detail.njk`), a habit from the CloudFront years, but `/` and every species
+  page (`/species/Bombus/caliginosus/`, the permalink in `_pages/species-detail.njk` and the form
+  the site links to) are folder URLs. One URL rewrite rule appends `index.html` to a path ending in
+  `/`, so it carries those pages, not only links typed by hand (corrected 2026-12-21). `/index.html`
+  itself is answered without a redirect, as `src/sw.ts` requires.
 - **Species redirects.** The meta-refresh pages the build writes already forward a renamed
   species. If real 301s are wanted, Cloudflare's bulk redirects take them as a list generated from
   `species-redirects.map`, which is itself never uploaded.
 
-The zone's settings that affect responses are kept in a script in this repository that sets them
+The zone's settings that affect responses are kept in a script in this repository
+([`infra/cloudflare/zone-settings.sh`](../../infra/cloudflare/zone-settings.sh)) that sets them
 through Cloudflare's API, not only in the dashboard. They are: the rewrite rule; browser cache
 TTL set to respect the stored headers; Rocket Loader, email obfuscation and other features that
 rewrite responses off; bot blocking off for `curl`; HTTPS redirection on. pnwmoths's ADRs record

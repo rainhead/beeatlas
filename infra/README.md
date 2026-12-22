@@ -32,6 +32,13 @@ Two stacks (`bin/infra.ts`), account from `CDK_DEFAULT_ACCOUNT`:
   beeatlas.com redirect distribution, the pipeline IAM users, and the two backup
   buckets.
 
+**Since 2026-12-21 Cloudflare serves the `beeatlas.net` zone**
+([ADR 0051](../docs/adr/0051-beeatlas-is-a-static-site.md)), so the Route 53 zone and
+records above are no longer what resolvers see; they go from the stacks when Fly is
+retired. Cloudflare's records are kept in its dashboard. The zone's settings that change
+responses are not: [`cloudflare/zone-settings.sh`](cloudflare/zone-settings.sh) applies
+them, and `--check` reports any that differ.
+
 ## Deploying
 
 Local, from this directory. Uses your **default AWS identity** (the `rainhead`
