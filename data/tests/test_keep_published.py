@@ -75,7 +75,10 @@ def test_unchanged_files_are_linked_to_the_previous_site(tmp_path):
     export = write(tmp_path / "export/x", "x").parent
     sites = tmp_path / "sites"
     keep(export, site(tmp_path / "s1", "one", page="first"), tmp_path / "var", sites)
-    keep(export, site(tmp_path / "s2", "two", page="second"), tmp_path / "var", sites)
+    s2 = site(tmp_path / "s2", "two", page="second")
+    # The build writes every file again: same bytes, a new time.
+    os.utime(s2 / "data/occurrences-0123456789ab.db", (1, 1))
+    keep(export, s2, tmp_path / "var", sites)
 
     old, new = kept(sites)
     db = "data/occurrences-0123456789ab.db"

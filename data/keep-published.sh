@@ -42,8 +42,9 @@ mkdir -p "$sites"
 find "$sites" -mindepth 1 -maxdepth 1 -type d -name '*.tmp' -exec rm -rf {} +
 name="$(date -u +%Y%m%dT%H%M%S.%NZ)-$build"
 previous=$(find "$sites" -mindepth 1 -maxdepth 1 -type d -name '2*' ! -name '*.tmp' | sort | tail -1)
-# --checksum, so that a file the build wrote again with the same bytes is linked, not copied.
-rsync -a --checksum ${previous:+--link-dest="$previous"} "$site/" "$sites/$name.tmp/"
+# The build writes every file again, with a new time, so compare by content and ignore
+# times; otherwise --link-dest would link nothing.
+rsync -a --no-times --checksum ${previous:+--link-dest="$previous"} "$site/" "$sites/$name.tmp/"
 mv "$sites/$name.tmp" "$sites/$name"
 echo "keep-published: site kept as $sites/$name"
 

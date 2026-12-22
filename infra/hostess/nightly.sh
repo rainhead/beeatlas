@@ -206,10 +206,13 @@ _publish_to_r2() {
         fi
         echo "  rolling back to $site"
         RUN_ARGS=()
-        # publish_r2.py publishes only while the publish lock is held.
-        RUN_CMD=(flock /data/var/publish.lock
-            uv run --no-sync --directory /app/data python publish_r2.py upload
-            --site "/data/sites/$site" --lock /data/var/publish.lock --verify)
+        # publish_r2.py publishes only while the publish lock is held. The site is looked
+        # for again once the lock is taken: a nightly this waited for may have pruned it.
+        # shellcheck disable=SC2016
+        RUN_CMD=(flock /data/var/publish.lock bash -c '
+            [[ -d $1 ]] || { echo "FATAL: $1 was removed while this waited for the lock" >&2; exit 66; }
+            exec uv run --no-sync --directory /app/data python publish_r2.py upload \
+                --site "$1" --lock /data/var/publish.lock --verify' _ "/data/sites/$site")
     fi
     local checkout="$BASE_DIR/beeatlas" sha
     git -C "$checkout" fetch -q origin
