@@ -110,4 +110,5 @@ if (failures.length) {
   console.log(`${failures.length} paths could not be fetched, so were not compared:`);
   for (const f of failures.slice(0, 10)) console.log(`  ${f}`);
 }
-process.exit(differences.length || failures.length ? 1 : 0);
+// exitCode, not exit(): exit() can drop a long report still being written to a pipe.
+process.exitCode = differences.length || failures.length ? 1 : 0;
