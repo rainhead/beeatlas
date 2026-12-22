@@ -193,6 +193,10 @@ _publish_to_r2() {
         if [[ ! -d "$BASE_DIR/var/published-export" ]]; then
             echo "FATAL: no $BASE_DIR/var/published-export: no nightly has published to R2" \
                 "since data/keep-published.sh began keeping it" >&2
+            if [[ -d "$BASE_DIR/var/published-export.old" ]]; then
+                echo "A run stopped while replacing it; with no nightly running, put the old one back:" \
+                    "mv $BASE_DIR/var/published-export.old $BASE_DIR/var/published-export" >&2
+            fi
             return 78
         fi
         RUN_ARGS=(-e EXPORT_DIR=/data/var/published-export)
