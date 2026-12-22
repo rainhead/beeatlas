@@ -41,7 +41,7 @@ its `COPY . /app/`, and two targets on it:
   `fly-image` workflow name it, so the order of the stages decides nothing.
 - `nightly`, which adds what only the pipeline runs: the default dependency groups (dlt, dbt, the
   ingests, pytest), DuckDB's `spatial` extension for the Python library, `data/`'s node tree
-  (mapshaper), flyctl, sqlite3 and tini, then the commit and the links into `/data`.
+  (mapshaper), flyctl and tini, then the commit and the links into `/data`.
 
 The nightly's toolchain is therefore the Machine's toolchain plus the pipeline: the same node, pnpm,
 uv, CPython, Racket, compiled Stelis and DuckDB CLI, from the same pins. Stelis's image carries its

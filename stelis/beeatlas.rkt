@@ -53,6 +53,7 @@
          beeatlas-graph
          beeatlas-runtimes
          beeatlas-path
+         species-keyed-marts
          beeatlas-db
          beeatlas-relation-tables
          beeatlas-resolve-relation
@@ -357,6 +358,24 @@
     ;; like the raw inputs above rather than moving with the export.
     [(eq? artifact 'app-bundle) (build-path BEEATLAS "_site" "assets")]
     [else #f]))
+
+;; --- files recorded by species (Stelis ADR 0007's amendment of 2026-12-22) --
+;; The two marts a species page's records come from. dbt-build's history entry holds
+;; each one's rows by canonical_name, so `--history 'occurrences.parquet:andrena sulcata'`
+;; names the build that last changed that species, with its row counts before and after.
+;; Rows with no canonical_name are recorded under the empty key.
+;;
+;; A record only: both files are derived, so Stelis still decides whether one changed by
+;; its bytes. The @export copies are left out, because place-marts copies the first
+;; verbatim and species-export only adds columns to the second.
+;;
+;; dbt-build always writes these at the same path, whatever the export dir, so
+;; the file read here is the file the engine hashes. #f, like a file with no keys,
+;; until dbt has written one.
+(define species-keyed-marts '(occurrences.parquet species.parquet))
+(define (beeatlas-resolve-store-keys artifact)
+  (and (memq artifact species-keyed-marts)
+       (parquet-keys (beeatlas-path artifact #f) "canonical_name")))
 
 ;; --- db-relation content-addressing (st-d5d) --------------------------------
 ;; Each db-relation artifact is a LOGICAL dataset; content-addressing needs the
@@ -1366,6 +1385,7 @@
                 #:path beeatlas-path
                 #:resolve-relation beeatlas-resolve-relation
                 #:resolve-relation-columns beeatlas-resolve-relation-columns
+                #:resolve-store-keys beeatlas-resolve-store-keys
                 #:edge-verify-tasks beeatlas-edge-verify-tasks
                 #:source-date-epoch beeatlas-source-date-epoch
                 #:checkout (string->path BEEATLAS)
