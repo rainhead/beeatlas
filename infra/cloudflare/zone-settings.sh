@@ -102,14 +102,22 @@ d = json.load(sys.stdin)
 rules = (d.get("result") or {}).get("rules") or [] if d.get("success") else []
 print(json.dumps([
     {"description": r.get("description"), "expression": r.get("expression"),
-     "path": r.get("action_parameters", {}).get("uri", {}).get("path", {}).get("expression"),
+     "action": r.get("action"), "action_parameters": r.get("action_parameters"),
      "enabled": r.get("enabled", True)}
     for r in rules], sort_keys=True))'
 }
-want_rules=$(python3 -c '
+# The whole rule as the API returns it, less the fields it generates (id, version,
+# ref, last_updated), so that anything added in the dashboard, such as a query
+# rewrite, counts as a difference.
+want_rule() {
+  python3 -c '
 import json, sys
-print(json.dumps([{"description": sys.argv[1], "expression": sys.argv[2], "path": sys.argv[3], "enabled": True}], sort_keys=True))
-' "$RULE_DESCRIPTION" "$RULE_EXPRESSION" "$RULE_PATH")
+print(json.dumps({"description": sys.argv[1], "expression": sys.argv[2], "action": "rewrite",
+    "action_parameters": {"uri": {"path": {"expression": sys.argv[3]}}}, "enabled": True},
+    sort_keys=True))
+' "$RULE_DESCRIPTION" "$RULE_EXPRESSION" "$RULE_PATH"
+}
+want_rules="[$(want_rule)]"
 
 have_rules=$(rules_now)
 if [ "$have_rules" = "$want_rules" ]; then
@@ -117,12 +125,7 @@ if [ "$have_rules" = "$want_rules" ]; then
 elif [ "$CHECK" = 1 ]; then
   echo "DIFFERS  rewrite rules are $have_rules"; drift=1
 else
-  body=$(python3 -c '
-import json, sys
-print(json.dumps({"rules": [{
-    "description": sys.argv[1], "expression": sys.argv[2], "action": "rewrite",
-    "action_parameters": {"uri": {"path": {"expression": sys.argv[3]}}}, "enabled": True}]}))
-' "$RULE_DESCRIPTION" "$RULE_EXPRESSION" "$RULE_PATH")
+  body="{\"rules\": [$(want_rule)]}"
   cf PUT "/zones/$ZONE_ID/rulesets/phases/http_request_transform/entrypoint" "$body" > /dev/null
   [ "$(rules_now)" = "$want_rules" ] || { echo "FAILED   rewrite rule did not read back" >&2; exit 1; }
   echo "set      rewrite rule: $RULE_EXPRESSION -> $RULE_PATH"
