@@ -794,6 +794,9 @@ if [[ -n "$_published" && -n "${R2_CREDENTIALS_DIR:-}" ]]; then
     if uv run --no-sync --directory "$SCRIPT_DIR" python publish_r2.py upload \
         --site "$REPO_ROOT/_site" --lock "$VAR_DIR/publish.lock" --verify; then
         echo "published to R2 in $(_elapsed $_t0)"
+        # What a code publish renders against, and the tree a rollback uploads again.
+        bash "$SCRIPT_DIR/keep-published.sh" "$EXPORT_DIR" "$REPO_ROOT/_site" "$VAR_DIR" "$BASE_DIR/sites" \
+            || echo "WARN: could not keep the published export and site (above); the publish stands" >&2
     else
         _r2_failed=1
         echo "ERROR: the R2 publish failed; the Machine's publish stands" >&2

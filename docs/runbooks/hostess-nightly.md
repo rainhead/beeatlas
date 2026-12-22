@@ -100,7 +100,12 @@ Everything lives under `~/beeatlas-nightly`, laid out like the Machine's volume
 - `bin/` — the flyctl the wrapper itself uses (below), and the archive it came from.
 - `notes/` — left over from when every run made an empty notes store there; nothing
   uses it since ADR 0051, and it can be deleted.
-- `log/nightly-<date>.log` — the whole run's output, the image build included.
+- `log/nightly-<date>.log` — the whole run's output, the image build included;
+  `log/code-<date>.log` and `log/rollback-<date>.log` for the publishes run by hand
+  (R2 on Hostess, below).
+- `var/published-export/` — the export the last publish to R2 was built from, which a
+  code publish renders against; and `sites/<time>-<build>/`, the last five sites
+  published to R2, for a rollback. Both written by `data/keep-published.sh`.
 
 Files there are owned by Hostess's user, because the image's `app` user has the same
 uid and gid, 1000; the wrapper refuses to run as any other.
@@ -173,6 +178,30 @@ R2_CREDENTIALS_DIR=$HOME/.config/beeatlas-r2 R2_ACCOUNT_ID=26a5b05402e4a3e25166a
 R2_BUCKET=beeatlas-site uv run python publish_r2.py upload --site ~/beeatlas-nightly/site
 --lock ~/beeatlas-nightly/var/publish.lock --verify`. `--dry-run` instead of `--lock`
 shows what it would change.
+
+Two more publishes to R2 run by hand, without building data, each in the nightly image
+built at `origin/main` and sending nothing to the Machine. Run main's wrapper, so that
+both use the same code the service would:
+
+```bash
+git -C ~/beeatlas-nightly/beeatlas fetch -q origin
+git -C ~/beeatlas-nightly/beeatlas show origin/main:infra/hostess/nightly.sh > ~/beeatlas-nightly/nightly.sh
+bash ~/beeatlas-nightly/nightly.sh --code                 # or: --rollback <kept site>
+```
+
+- **`--code`** ships a change merged into `main` without waiting for the nightly
+  (`data/publish-code.sh`). It renders `main` against `var/published-export`, the export
+  of the last publish to R2, so the data on the site does not change; it runs the
+  data-dependent JS tests and the build, then uploads. A change that needs a new or
+  reshaped export has to go out with the nightly instead.
+- **`--rollback <kept site>`** uploads one of the sites in `~/beeatlas-nightly/sites/`
+  again (without a name, it lists them). It takes the site back whole, its data
+  included, to that publish. The next nightly or code publish replaces it, so after a
+  rollback for a bad change, revert the change on `main` before 03:00. A code publish
+  after a rollback still renders against the newest export, not the rolled-back one.
+
+Either waits for a nightly in progress (the container's name is the same, and both take
+the publish lock). The output goes to the terminal and to `log/`.
 
 ## Setting up a host
 
