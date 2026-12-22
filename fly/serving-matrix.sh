@@ -124,7 +124,7 @@ check_304() {
 # check_forward <label> <path> <target>: the page at a synonym's old name forwards to
 # the accepted one (R2 has no redirect of its own; see the top).
 check_forward() {
-    if curl -fsS "$base$2" | grep -qi "http-equiv=\"refresh\" content=\"0; url=$3\""; then
+    if curl -fsS "$base$2" | grep -qF "http-equiv=\"refresh\" content=\"0; url=$3\""; then
         printf 'ok    %-34s %s\n' "$1" "$2"
     else
         printf 'FAIL  %-34s %s\n        no refresh to %s\n' "$1" "$2" "$3"

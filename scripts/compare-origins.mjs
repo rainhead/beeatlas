@@ -27,6 +27,8 @@ if (!site || !a || !b) {
 const origins = [a, b].map((o) => o.replace(/\/$/, ''));
 const NOT_SERVED = new Set(['species-redirects.map']);
 const CONCURRENCY = 16;
+// Per attempt, reading the body included: a response that never ends must not hang the run.
+const DEADLINE_MS = 60_000;
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -46,7 +48,7 @@ const paths = keys.flatMap((k) => {
 async function get(origin, path) {
   for (let attempt = 1; ; attempt++) {
     try {
-      const res = await fetch(origin + path, { redirect: 'manual' });
+      const res = await fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(DEADLINE_MS) });
       const body = Buffer.from(await res.arrayBuffer());
       return {
         status: res.status,
@@ -62,7 +64,7 @@ async function get(origin, path) {
 }
 
 const builds = await Promise.all(
-  origins.map(async (o) => (await (await fetch(`${o}/data/manifest.json`)).json()).build_id),
+  origins.map(async (o) => (await (await fetch(`${o}/data/manifest.json`, { signal: AbortSignal.timeout(DEADLINE_MS) })).json()).build_id),
 );
 if (!builds[0] || !builds[1]) {
   console.error(`an origin's /data/manifest.json has no build_id: ${builds.join(' and ')}`);
