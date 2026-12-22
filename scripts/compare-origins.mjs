@@ -13,7 +13,7 @@
 // chooses gzip and Cloudflare Brotli, and fetch() decodes either. fly/serving-matrix.sh
 // checks encodings against each origin's own policy.
 //
-// Exit status: 0 when every path agrees, 1 otherwise.
+// Exit status: 0 when every path was fetched from both and agrees, 1 otherwise.
 
 import { createHash } from 'node:crypto';
 import { readdirSync, statSync } from 'node:fs';
@@ -64,6 +64,10 @@ async function get(origin, path) {
 const builds = await Promise.all(
   origins.map(async (o) => (await (await fetch(`${o}/data/manifest.json`)).json()).build_id),
 );
+if (!builds[0] || !builds[1]) {
+  console.error(`an origin's /data/manifest.json has no build_id: ${builds.join(' and ')}`);
+  process.exit(2);
+}
 if (builds[0] !== builds[1]) {
   console.error(`the origins serve different builds: ${builds.join(' and ')}`);
   process.exit(2);
@@ -71,11 +75,16 @@ if (builds[0] !== builds[1]) {
 console.log(`build ${builds[0]}: ${paths.length} paths from ${keys.length} files`);
 
 const differences = [];
+const failures = [];
 let next = 0;
 async function worker() {
   while (next < paths.length) {
     const path = paths[next++];
     const [x, y] = await Promise.all(origins.map((o) => get(o, path)));
+    if (typeof x.status !== 'number' || typeof y.status !== 'number') {
+      failures.push(`${path}: ${x.status} | ${y.status}`);
+      continue;
+    }
     const fields = ['status', 'cache', 'type', 'sha'].filter((f) => x[f] !== y[f]);
     if (fields.length) differences.push({ path, fields, x, y });
   }
@@ -95,4 +104,8 @@ for (const [sig, list] of [...groups].sort((p, q) => q[1].length - p[1].length))
   if (list.length > 5) console.log(`  … and ${list.length - 5} more`);
 }
 console.log(`\n${differences.length} of ${paths.length} paths differ (${origins[0]} | ${origins[1]})`);
-process.exit(differences.length ? 1 : 0);
+if (failures.length) {
+  console.log(`${failures.length} paths could not be fetched, so were not compared:`);
+  for (const f of failures.slice(0, 10)) console.log(`  ${f}`);
+}
+process.exit(differences.length || failures.length ? 1 : 0);
