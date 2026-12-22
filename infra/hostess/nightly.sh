@@ -52,10 +52,10 @@ main() {
     #   --rollback <name>  upload a site that an earlier publish kept, under sites/
     #                      (data/keep-published.sh)
     local mode=nightly site=
-    case "${1:-}" in
-        --code) mode=code ;;
-        --rollback) mode=rollback site="${2:-}" ;;
-        "") ;;
+    case "$#:${1:-}" in
+        1:--code) mode=code ;;
+        2:--rollback) mode=rollback site="$2" ;;
+        0:) ;;
         *) echo "usage: nightly.sh [--code | --rollback <kept site>]" >&2; exit 64 ;;
     esac
     BASE_DIR="${BASE_DIR:-$HOME/beeatlas-nightly}"
@@ -198,8 +198,10 @@ _publish_to_r2() {
         RUN_ARGS=(-e EXPORT_DIR=/data/var/published-export)
         RUN_CMD=(bash /app/data/publish-code.sh)
     else
-        # A name keep-published.sh made: no slash, so it cannot leave sites/.
-        if [[ ! "$site" =~ ^2[0-9]{7}T[0-9.]+Z-[A-Za-z0-9._-]+$ || ! -d "$BASE_DIR/sites/$site" ]]; then
+        # A name keep-published.sh made: no slash, so it cannot leave sites/, and not a
+        # copy it had not finished (.tmp).
+        if [[ ! "$site" =~ ^2[0-9]{7}T[0-9.]+Z-[A-Za-z0-9._-]+$ || "$site" == *.tmp \
+            || ! -d "$BASE_DIR/sites/$site" ]]; then
             echo "FATAL: '$site' is not a kept site; these are:" >&2
             ls "$BASE_DIR/sites" >&2 || true
             return 64
