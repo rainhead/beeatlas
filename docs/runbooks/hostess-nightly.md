@@ -101,11 +101,13 @@ Everything lives under `~/beeatlas-nightly`, laid out like the Machine's volume
 - `notes/` — left over from when every run made an empty notes store there; nothing
   uses it since ADR 0051, and it can be deleted.
 - `log/nightly-<date>.log` — the whole run's output, the image build included;
-  `log/code-<date>.log` and `log/rollback-<date>.log` for the publishes run by hand
-  (R2 on Hostess, below).
+  `log/code-<date>.log`, `log/rollback-<date>.log` and `log/basemap-<date>.log` for the
+  publishes run by hand (R2 on Hostess, below).
 - `var/published-export/` — the export the last publish to R2 was built from, which a
   code publish renders against; and `sites/<time>-<build>/`, the last five sites
   published to R2, for a rollback. Both written by `data/keep-published.sh`.
+- `var/basemap-staging/` — basemap archives built and not yet published (The basemap,
+  below).
 
 Files there are owned by Hostess's user, because the image's `app` user has the same
 uid and gid, 1000; the wrapper refuses to run as any other.
@@ -202,6 +204,31 @@ bash ~/beeatlas-nightly/nightly.sh --code                 # or: --rollback <kept
 
 Either waits for a nightly in progress (the container's name is the same, and both take
 the publish lock). The output goes to the terminal and to `log/`.
+
+### The basemap
+
+The basemap archives (`wa-<date>.pmtiles` and `wa-terrain-<date>.pmtiles`) are rebuilt by
+hand a few times a year, and no nightly touches them. Build one in the newest nightly
+image, which has the `pmtiles` command that Hostess lacks, then publish it with main's
+wrapper, copied as above:
+
+```bash
+image=$(docker images beeatlas-nightly --format '{{.CreatedAt}}\t{{.Repository}}:{{.Tag}}' | sort -r | head -1 | cut -f2)
+docker run --rm -v ~/beeatlas-nightly:/data "$image" \
+  bash /app/data/build-basemap.sh                          # or build-terrain-basemap.sh
+bash ~/beeatlas-nightly/nightly.sh --basemap wa-<date>.pmtiles
+```
+
+`--basemap` ([`data/publish_basemap.py`](../../data/publish_basemap.py)) verifies the
+archive, backs it up, uploads it, and names it in `basemap/tiles/manifest.json`. After a
+failure, run it again. An archive that is not in `var/basemap-staging/` is fetched from
+the backup, so the same command goes back to an older archive or fills a new bucket (the
+vector archive first). It deletes an archive that has not been current for 30 days, by
+its own record, `basemap/tiles/published.json`.
+
+Until the Machine is retired, publish a new archive there as well
+([fly-machine.md](fly-machine.md), "The basemap"). Then run
+`fly/serving-matrix.sh` against each origin, which reads a range of both archives.
 
 ## Setting up a host
 

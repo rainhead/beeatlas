@@ -1,8 +1,8 @@
 """Offsite backups to S3: the one place the pipeline talks to S3.
 
-Two callers share it. data/nightly.sh's EXIT trap backs up the pipeline DuckDB and
-the taxonomy cache to the pipeline backup bucket, and data/publish-basemap.sh uploads
-the basemap archives there. One module means one way to find credentials and one way
+Its callers share it. data/nightly.sh's EXIT trap backs up the pipeline DuckDB and
+the taxonomy cache to the pipeline backup bucket, and data/publish_basemap.py (for R2)
+and data/publish-basemap.sh (for the Fly Machine) upload the basemap archives there. One module means one way to find credentials and one way
 to fail (beeatlas-gcdo.1, beeatlas-pqfr).
 
 CREDENTIALS. The named profile (AWS_PROFILE, default "beeatlas") when this machine

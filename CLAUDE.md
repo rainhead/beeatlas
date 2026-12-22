@@ -140,8 +140,9 @@ linked ADR — read it before changing anything an entry calls load-bearing.
   PMTiles archives live in `/data/basemap` on the Fly volume, beside the site root,
   served by Caddy at `/basemap/tiles` **so no publish path can reach or prune them**;
   built by `data/build-basemap.sh` + `publish-basemap.sh`, backed up under `basemap/`
-  in the pipeline backup bucket. Glyphs and sprites ship WITH the code
-  from `public/basemap`. `<bee-map>` reads `/basemap/tiles/manifest.json` for the
+  in the pipeline backup bucket. The R2 bucket that replaces the Machine (ADR 0051) has
+  its own publisher, `data/publish_basemap.py`; a new archive goes to both until then.
+  Glyphs and sprites ship WITH the code from `public/basemap`. `<bee-map>` reads `/basemap/tiles/manifest.json` for the
   date-stamped archive name and falls back to a blank style on any failure, so the
   occurrence layers still render. Local dev proxies `/basemap/tiles` to beeatlas.net.
   - **Offline** ([ADR 0025](docs/adr/0025-offline-basemap-is-a-byte-store.md)). Archives

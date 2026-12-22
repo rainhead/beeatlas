@@ -1,7 +1,7 @@
 # 0051 — BeeAtlas is a static site: notes live in git, and Cloudflare R2 serves what Hostess builds
 
 Date: 2026-12-20
-Status: Accepted (2026-12-21). Stage 1 built in `beeatlas-7sll.1`; Stage 2 not started.
+Status: Accepted (2026-12-21). Stage 1 built in `beeatlas-7sll.1`; Stage 2 in progress in `beeatlas-7sll.2`.
 Would supersede [0013](0013-event-driven-incremental-notes-publish.md),
 [0017](0017-scoped-note-render.md), [0018](0018-coalescing-publish-queue.md),
 [0027](0027-identity-survives-going-offline.md), [0042](0042-beeatlas-moves-to-fly-as-one-stateful-machine.md)
@@ -173,9 +173,13 @@ holds can reach the archives; so can the Fly token it holds today.)
 An age rule on the bucket cannot replace this: an unchanged file keeps its first upload date, so a
 rule by age would delete files that are still live, which is the trap 0042 recorded.
 
-`data/publish-basemap.sh` uploads a new archive and its manifest to the same bucket, from the
-operator's machine, and prunes superseded archives by its own record of what it published,
-because it can no longer touch files and read their modification times.
+[`data/publish_basemap.py`](../../data/publish_basemap.py) uploads a new archive and its manifest to
+the same bucket, from Hostess (`infra/hostess/nightly.sh --basemap`), and prunes superseded archives
+by its own record of what it published, because it can no longer touch files and read their
+modification times. The record is `basemap/tiles/published.json`, not a file in `.publish/`, where
+anything the site's upload did not write stops its deletions. `data/publish-basemap.sh`, which does
+this on the Machine's volume, goes when the Machine does. (Corrected 2026-12-22: this described
+reworking the shell script, but the Machine still needs it until it is retired.)
 
 ## How we get there
 
@@ -226,7 +230,8 @@ Two stages, each shipped and left to run before the next. The first works on Fly
    this.
 2. Write the upload script, with the headers, the order and the deletions above, the hand-run code
    publish and the kept `_site` trees, and add the uploader to the `nightly` image. Write the script
-   that applies the zone's settings. Rework `publish-basemap.sh` for the bucket.
+   that applies the zone's settings. Write `publish_basemap.py`, which puts basemap archives in the
+   bucket.
 3. Change the nightly to build `origin/main` instead of the Machine's commit; this removes the
    rebuild for a stale commit (exit 79) once Fly is gone. Keep the healthcheck ping after a
    publish, and upload `build-log.html`.
@@ -249,7 +254,7 @@ Two stages, each shipped and left to run before the next. The first works on Fly
    pointing them at Fly again, which takes minutes inside Cloudflare, so the nightly keeps
    publishing to Fly until the Machine is destroyed.
 7. After two weeks on Cloudflare: destroy the Fly app, remove the Fly deploy and image workflows
-   and `FLY_API_TOKEN`, revoke Hostess's Fly SSH token, drop the `machine` target from the
+   and `FLY_API_TOKEN`, revoke Hostess's Fly SSH token, delete `data/publish-basemap.sh`, drop the `machine` target from the
    Dockerfile, remove the publish to Fly from the nightly, and remove the `beeatlas.net` zone and
    the unused `SiteCert` (`infra/lib/global-stack.ts`), which is validated through that zone, from
    the CDK stacks.

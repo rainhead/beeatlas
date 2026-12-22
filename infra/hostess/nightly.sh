@@ -39,24 +39,27 @@ IMAGE_UID=1000
 R2_ACCOUNT_ID=26a5b05402e4a3e25166ac54124b247e
 R2_BUCKET=beeatlas-site
 R2_KEY_DIR="${R2_KEY_DIR:-$HOME/.config/beeatlas-r2}"
-# Extra docker run arguments, and a command in place of the image's own; --code and
-# --rollback set them.
+# Extra docker run arguments, and a command in place of the image's own; --code,
+# --rollback and --basemap set them.
 RUN_ARGS=()
 RUN_CMD=()
 
 main() {
-    # Two publishes to R2 that build no data (ADR 0051, Stage 2), each run by hand in
+    # Three publishes to R2 that build no data (ADR 0051, Stage 2), each run by hand in
     # the image built at origin/main, sending nothing to the Machine:
     #   --code             render origin/main against the export the last publish to R2
     #                      was built from, and upload it (data/publish-code.sh)
     #   --rollback <name>  upload a site that an earlier publish kept, under sites/
     #                      (data/keep-published.sh)
-    local mode=nightly site=
+    #   --basemap <name>   upload a basemap archive from var/basemap-staging/, or from the
+    #                      backup, and make it current (data/publish_basemap.py)
+    local mode=nightly target=
     case "$#:${1:-}" in
         1:--code) mode=code ;;
-        2:--rollback) mode=rollback site="$2" ;;
+        2:--rollback) mode=rollback target="$2" ;;
+        2:--basemap) mode=basemap target="$2" ;;
         0:) ;;
-        *) echo "usage: nightly.sh [--code | --rollback <kept site>]" >&2; exit 64 ;;
+        *) echo "usage: nightly.sh [--code | --rollback <kept site> | --basemap <archive>]" >&2; exit 64 ;;
     esac
     BASE_DIR="${BASE_DIR:-$HOME/beeatlas-nightly}"
     FLY_APP="${FLY_APP:-beeatlas}"
@@ -81,7 +84,7 @@ main() {
         command -v "$tool" > /dev/null || { echo "FATAL: $tool is not on PATH ($PATH)" >&2; exit 78; }
     done
     if [[ "$mode" != nightly ]]; then
-        _publish_to_r2 "$mode" "$site"
+        _publish_to_r2 "$mode" "$target"
         exit $?
     fi
     # flyctl updates itself unless told not to, and the setting that allows it is in the
@@ -177,10 +180,11 @@ _machine_sha() {
     return 1
 }
 
-# _publish_to_r2 code|rollback [SITE]: build the image at origin/main and run, in it,
-# data/publish-code.sh (code) or an upload of the kept site SITE (rollback).
+# _publish_to_r2 code|rollback|basemap [TARGET]: build the image at origin/main and run,
+# in it, data/publish-code.sh (code), an upload of the kept site TARGET (rollback), or
+# data/publish_basemap.py for the archive TARGET (basemap).
 _publish_to_r2() {
-    local mode="$1" site="$2"
+    local mode="$1" target="$2"
     if [[ "$(id -u)" != "$IMAGE_UID" || "$(id -g)" != "$IMAGE_UID" ]]; then
         echo "FATAL: this user is $(id -u):$(id -g), the image's app user is $IMAGE_UID:$IMAGE_UID" >&2
         return 78
@@ -201,16 +205,37 @@ _publish_to_r2() {
         fi
         RUN_ARGS=(-e EXPORT_DIR=/data/var/published-export)
         RUN_CMD=(bash /app/data/publish-code.sh)
+    elif [[ "$mode" == basemap ]]; then
+        if [[ ! "$target" =~ ^wa-(terrain-)?[0-9]{8}\.pmtiles$ ]]; then
+            echo "FATAL: '$target' is not wa-YYYYMMDD.pmtiles or wa-terrain-YYYYMMDD.pmtiles" >&2
+            return 64
+        fi
+        # The backup's bucket and key are in nightly.env, which systemd reads for the
+        # nightly and nobody has read for a run by hand. Only those names: the Fly token
+        # and the Ecdysis sign-in stay unset, so _run passes no value for them.
+        set -a
+        # shellcheck source=/dev/null
+        . <(grep -E '^[[:space:]]*(export[[:space:]]+)?(PIPELINE_BACKUP_BUCKET|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY)=' \
+            "$NIGHTLY_ENV_FILE")
+        set +a
+        if [[ -z "${PIPELINE_BACKUP_BUCKET:-}" ]]; then
+            echo "FATAL: no PIPELINE_BACKUP_BUCKET in $NIGHTLY_ENV_FILE; an archive is published only with a backup" >&2
+            return 78
+        fi
+        RUN_ARGS=()
+        RUN_CMD=(flock /data/var/publish.lock uv run --no-sync --directory /app/data
+            python publish_basemap.py "$target"
+            --staging /data/var/basemap-staging --lock /data/var/publish.lock)
     else
         # A name keep-published.sh made: no slash, so it cannot leave sites/, and not a
         # copy it had not finished (.tmp).
-        if [[ ! "$site" =~ ^2[0-9]{7}T[0-9.]+Z-[A-Za-z0-9._-]+$ || "$site" == *.tmp \
-            || ! -d "$BASE_DIR/sites/$site" ]]; then
-            echo "FATAL: '$site' is not a kept site; these are:" >&2
+        if [[ ! "$target" =~ ^2[0-9]{7}T[0-9.]+Z-[A-Za-z0-9._-]+$ || "$target" == *.tmp \
+            || ! -d "$BASE_DIR/sites/$target" ]]; then
+            echo "FATAL: '$target' is not a kept site; these are:" >&2
             ls "$BASE_DIR/sites" >&2 || true
             return 64
         fi
-        echo "  rolling back to $site"
+        echo "  rolling back to $target"
         RUN_ARGS=()
         # publish_r2.py publishes only while the publish lock is held. The site is looked
         # for again once the lock is taken: a nightly this waited for may have pruned it.
@@ -218,7 +243,7 @@ _publish_to_r2() {
         RUN_CMD=(flock /data/var/publish.lock bash -c '
             [[ -d $1 ]] || { echo "FATAL: $1 was removed while this waited for the lock" >&2; exit 66; }
             exec uv run --no-sync --directory /app/data python publish_r2.py upload \
-                --site "$1" --lock /data/var/publish.lock --verify' _ "/data/sites/$site")
+                --site "$1" --lock /data/var/publish.lock --verify' _ "/data/sites/$target")
     fi
     local checkout="$BASE_DIR/beeatlas" sha
     git -C "$checkout" fetch -q origin

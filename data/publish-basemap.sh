@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Publish a built basemap archive into the served basemap root (beeatlas-hvp).
 #
+# FOR THE FLY MACHINE'S VOLUME ONLY. The R2 bucket (ADR 0051) gets its archives from
+# data/publish_basemap.py. Until the Machine is retired, which deletes this script, a new
+# archive has to be published to both.
+#
 # WHY THIS IS NOT merge-swap.sh: the basemap artifact is ~227 MB, immutable,
 # refreshed quarterly, and must survive every nightly, code publish and note
 # publish untouched. Those all operate inside $BASE_DIR/htdocs — the page tree

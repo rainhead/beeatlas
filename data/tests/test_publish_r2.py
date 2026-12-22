@@ -50,7 +50,7 @@ class FakeBucket:
 
     def head(self, key):
         o = self.objects.get(key)
-        return None if o is None else {k: o[k] for k in ("md5", "type", "cache", "encoding")}
+        return None if o is None else {k: o.get(k) for k in ("md5", "type", "cache", "encoding")}
 
     def list_keys(self, prefix):
         return sorted(k for k in self.objects if k.startswith(prefix))
@@ -131,7 +131,7 @@ def test_siblings_and_the_redirect_map_are_not_uploaded(tmp_path):
     "rel, reason",
     [
         ("notes/readme.unknown", "no Content-Type"),
-        ("basemap/tiles/wa-20260101.pmtiles", "publish-basemap.sh"),
+        ("basemap/tiles/wa-20260101.pmtiles", "publish_basemap.py"),
         ("data/stray.json", "not named by a content hash"),
         ("data/other/thing.json", "unexpected data/ folder"),
     ],
