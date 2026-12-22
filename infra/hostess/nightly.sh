@@ -39,8 +39,25 @@ IMAGE_UID=1000
 R2_ACCOUNT_ID=26a5b05402e4a3e25166ac54124b247e
 R2_BUCKET=beeatlas-site
 R2_KEY_DIR="${R2_KEY_DIR:-$HOME/.config/beeatlas-r2}"
+# Extra docker run arguments, and a command in place of the image's own; --code and
+# --rollback set them.
+RUN_ARGS=()
+RUN_CMD=()
 
 main() {
+    # Two publishes to R2 that build no data (ADR 0051, Stage 2), each run by hand in
+    # the image built at origin/main, sending nothing to the Machine:
+    #   --code             render origin/main against the export the last publish to R2
+    #                      was built from, and upload it (data/publish-code.sh)
+    #   --rollback <name>  upload a site that an earlier publish kept, under sites/
+    #                      (data/keep-published.sh)
+    local mode=nightly site=
+    case "$#:${1:-}" in
+        1:--code) mode=code ;;
+        2:--rollback) mode=rollback site="$2" ;;
+        0:) ;;
+        *) echo "usage: nightly.sh [--code | --rollback <kept site>]" >&2; exit 64 ;;
+    esac
     BASE_DIR="${BASE_DIR:-$HOME/beeatlas-nightly}"
     FLY_APP="${FLY_APP:-beeatlas}"
     NIGHTLY_ENV_FILE="${NIGHTLY_ENV_FILE:-$HOME/.config/beeatlas/nightly.env}"
@@ -49,8 +66,13 @@ main() {
     CONTAINER="beeatlas-nightly-$(printf '%s' "$BASE_DIR" | sha256sum | cut -c1-8)"
 
     mkdir -p "$BASE_DIR/log"
-    exec >> "$BASE_DIR/log/nightly-$(date +%F).log" 2>&1
-    echo "=== hostess nightly $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+    if [[ "$mode" == nightly ]]; then
+        exec >> "$BASE_DIR/log/nightly-$(date +%F).log" 2>&1
+    else
+        # Run by hand: to the terminal as well as the log.
+        exec > >(tee -a "$BASE_DIR/log/$mode-$(date +%F).log") 2>&1
+    fi
+    echo "=== hostess $mode $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
 
     # systemd starts this with a bare PATH.
     export PATH="/usr/local/bin:/usr/bin:/bin"
@@ -58,6 +80,10 @@ main() {
     for tool in git docker sha256sum curl tar; do
         command -v "$tool" > /dev/null || { echo "FATAL: $tool is not on PATH ($PATH)" >&2; exit 78; }
     done
+    if [[ "$mode" != nightly ]]; then
+        _publish_to_r2 "$mode" "$site"
+        exit $?
+    fi
     # flyctl updates itself unless told not to, and the setting that allows it is in the
     # host's ~/.fly/config.yml, shared with every flyctl this user runs. Turn it off for
     # this run's calls, so that the version used is the one pinned below throughout.
@@ -149,6 +175,60 @@ _machine_sha() {
     done
     echo "FATAL: could not read the Machine's GITHUB_SHA (got '$sha')" >&2
     return 1
+}
+
+# _publish_to_r2 code|rollback [SITE]: build the image at origin/main and run, in it,
+# data/publish-code.sh (code) or an upload of the kept site SITE (rollback).
+_publish_to_r2() {
+    local mode="$1" site="$2"
+    if [[ "$(id -u)" != "$IMAGE_UID" || "$(id -g)" != "$IMAGE_UID" ]]; then
+        echo "FATAL: this user is $(id -u):$(id -g), the image's app user is $IMAGE_UID:$IMAGE_UID" >&2
+        return 78
+    fi
+    if [[ ! -f "$R2_KEY_DIR/secret-access-key" || ! -f "$R2_KEY_DIR/access-key-id" ]]; then
+        echo "FATAL: no R2 key in $R2_KEY_DIR; a $mode publish from Hostess publishes only to R2" >&2
+        return 78
+    fi
+    if [[ "$mode" == code ]]; then
+        if [[ ! -d "$BASE_DIR/var/published-export" ]]; then
+            echo "FATAL: no $BASE_DIR/var/published-export: no nightly has published to R2" \
+                "since data/keep-published.sh began keeping it" >&2
+            if [[ -d "$BASE_DIR/var/published-export.old" ]]; then
+                echo "A run stopped while replacing it; with no nightly running, put the old one back:" \
+                    "mv $BASE_DIR/var/published-export.old $BASE_DIR/var/published-export" >&2
+            fi
+            return 78
+        fi
+        RUN_ARGS=(-e EXPORT_DIR=/data/var/published-export)
+        RUN_CMD=(bash /app/data/publish-code.sh)
+    else
+        # A name keep-published.sh made: no slash, so it cannot leave sites/, and not a
+        # copy it had not finished (.tmp).
+        if [[ ! "$site" =~ ^2[0-9]{7}T[0-9.]+Z-[A-Za-z0-9._-]+$ || "$site" == *.tmp \
+            || ! -d "$BASE_DIR/sites/$site" ]]; then
+            echo "FATAL: '$site' is not a kept site; these are:" >&2
+            ls "$BASE_DIR/sites" >&2 || true
+            return 64
+        fi
+        echo "  rolling back to $site"
+        RUN_ARGS=()
+        # publish_r2.py publishes only while the publish lock is held. The site is looked
+        # for again once the lock is taken: a nightly this waited for may have pruned it.
+        # shellcheck disable=SC2016
+        RUN_CMD=(flock /data/var/publish.lock bash -c '
+            [[ -d $1 ]] || { echo "FATAL: $1 was removed while this waited for the lock" >&2; exit 66; }
+            exec uv run --no-sync --directory /app/data python publish_r2.py upload \
+                --site "$1" --lock /data/var/publish.lock --verify' _ "/data/sites/$site")
+    fi
+    local checkout="$BASE_DIR/beeatlas" sha
+    git -C "$checkout" fetch -q origin
+    sha=$(git -C "$checkout" rev-parse origin/main)
+    NIGHTLY_COMMIT="" _image_at "$sha"
+    unset SEND_TO_FLY_APP
+    local rc=0
+    _run || rc=$?
+    _prune
+    return "$rc"
 }
 
 # _image_at SHA: make sure the nightly image for SHA exists, building it if not, and
@@ -271,8 +351,8 @@ _run() {
         --label "beeatlas-nightly.invocation=${INVOCATION_ID:-manual}" \
         --stop-timeout 600 --cpu-shares 512 \
         -v "$BASE_DIR:/data" \
-        "${args[@]}" \
-        "$IMAGE"
+        "${args[@]}" "${RUN_ARGS[@]}" \
+        "$IMAGE" "${RUN_CMD[@]}"
 }
 
 # Keep this run's image and the newest other one (usually last night's); drop the rest.

@@ -38,6 +38,14 @@
 # SKIP_INTEGRATION_GATE).
 #
 # Env contract mirrors data/nightly.sh ($BASE_DIR htdocs+var layout).
+#
+# ON HOSTESS, TO R2 (ADR 0051, Stage 2). `infra/hostess/nightly.sh --code` runs this in
+# the nightly image built at origin/main, with the R2 key mounted (R2_CREDENTIALS_DIR)
+# and EXPORT_DIR set to $VAR_DIR/published-export, the export the last publish to R2
+# was built from (data/keep-published.sh keeps it). Then step 2b is skipped, since what
+# R2 serves is not on this disk and the upload skips unchanged files anyway, and step 4
+# uploads with data/publish_r2.py instead of merge-swapping, then keeps the rendered
+# site for rollback.
 
 set -euo pipefail
 
@@ -61,6 +69,7 @@ EXPORT_DIR="${EXPORT_DIR:-$VAR_DIR/export}"
 # refresh stamped (beeatlas-923). That stamp lives in the export dir and is written
 # by scripts/fetch-data.sh, which this path never runs.
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(date +%s)}"
+R2="${R2_CREDENTIALS_DIR:+1}"
 
 _ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 _elapsed() { echo $(( $(date +%s) - $1 ))s; }
@@ -111,7 +120,7 @@ echo "sync done in $(_elapsed $_t0)"
 # manifest to be _site's: merge-swap writes it last, so a match means this _site was
 # published in full. The manifest keeps naming the commit that rendered it.
 export EXPORT_DIR  # the receipt's data dir; step 3 relies on it too
-if node scripts/build-receipt.mjs --check-deploy \
+if [[ -z "$R2" ]] && node scripts/build-receipt.mjs --check-deploy \
     && cmp -s "$REPO_ROOT/_site/data/manifest.json" "$SITE_ROOT/data/manifest.json"; then
     echo "=== code publish skipped: the served site is already a full build of these inputs $(_ts) ==="
     exit 0
@@ -134,9 +143,19 @@ _t0=$(date +%s)
 pnpm run build
 echo "--- site build done in $(_elapsed $_t0) ---"
 
-echo "--- publishing into $SITE_ROOT ---"
-_t0=$(date +%s)
-BASE_DIR="$BASE_DIR" SITE_ROOT="$SITE_ROOT" bash "$SCRIPT_DIR/merge-swap.sh"
-echo "published in $(_elapsed $_t0)"
+if [[ -n "$R2" ]]; then
+    echo "--- publishing to R2 ($R2_BUCKET) ---"
+    _t0=$(date +%s)
+    uv run --no-sync --directory "$SCRIPT_DIR" python publish_r2.py upload \
+        --site "$REPO_ROOT/_site" --lock "$VAR_DIR/publish.lock" --verify
+    echo "published to R2 in $(_elapsed $_t0)"
+    bash "$SCRIPT_DIR/keep-published.sh" "$EXPORT_DIR" "$REPO_ROOT/_site" "$VAR_DIR" "$BASE_DIR/sites" \
+        || echo "WARN: could not keep the published site for rollback (above)" >&2
+else
+    echo "--- publishing into $SITE_ROOT ---"
+    _t0=$(date +%s)
+    BASE_DIR="$BASE_DIR" SITE_ROOT="$SITE_ROOT" bash "$SCRIPT_DIR/merge-swap.sh"
+    echo "published in $(_elapsed $_t0)"
+fi
 
 echo "=== code publish complete $(_ts) ==="
