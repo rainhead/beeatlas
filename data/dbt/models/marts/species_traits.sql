@@ -242,3 +242,7 @@ LEFT JOIN {{ ref('bee_genus_traits') }} gb ON LOWER(s.genus) = gb.genus
 LEFT JOIN specialist      sp ON s.canonical_name = sp.canonical_name
 LEFT JOIN parasite        ph ON s.canonical_name = ph.parasite
 WHERE s.specific_epithet IS NOT NULL
+-- Without a final ORDER BY the row order follows DuckDB's parallel joins and the file's
+-- bytes differ on every build (beeatlas-bdt7; higher_taxa.sql has the consequence).
+-- canonical_name comes first, so this is the order of the species mart.
+ORDER BY ALL
