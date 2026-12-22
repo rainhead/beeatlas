@@ -511,6 +511,10 @@ elif [[ -f "$STELIS_STATE_DIR/build-log.html" && -n "${SEND_TO_FLY_APP:-}" && -n
         --rsync-path="setpriv --reuid=app --regid=app --init-groups rsync" \
         "$STELIS_STATE_DIR/build-log.html" "machine:/data/htdocs/build-log.html" || true
 fi
+if [[ -f "$STELIS_STATE_DIR/build-log.html" && -n "${R2_CREDENTIALS_DIR:-}" ]]; then
+    uv run --no-sync --directory "$SCRIPT_DIR" python publish_r2.py put-page \
+        build-log.html "$STELIS_STATE_DIR/build-log.html" || true
+fi
 if [[ $_exit_rc -eq 0 && -z "$_backup_ok" ]]; then
     echo "FATAL: the run succeeded but its offsite backup did not (s3_backup above);" >&2
     echo "withholding the healthcheck ping so the miss raises the alarm." >&2
@@ -777,6 +781,25 @@ else
     fi
 fi
 
+# 6b. Publish to the R2 bucket as well (ADR 0051, Stage 2), when infra/hostess/nightly.sh
+# mounted its key: during the trial, only after the Machine has published, so the
+# bucket never shows what the live site does not. Under the publish lock this run has
+# held since step 0. --verify reads every object's headers, so a file damaged or lost
+# in the bucket lasts a day at most (beeatlas-sg7j). A failure here does not stop the
+# baseline snapshot, since the live site did publish; the run fails at the end instead.
+_r2_failed=""
+if [[ -n "$_published" && -n "${R2_CREDENTIALS_DIR:-}" ]]; then
+    echo "--- publishing to R2 ($R2_BUCKET) ---"
+    _t0=$(date +%s)
+    if uv run --no-sync --directory "$SCRIPT_DIR" python publish_r2.py upload \
+        --site "$REPO_ROOT/_site" --lock "$VAR_DIR/publish.lock" --verify; then
+        echo "published to R2 in $(_elapsed $_t0)"
+    else
+        _r2_failed=1
+        echo "ERROR: the R2 publish failed; the Machine's publish stands" >&2
+    fi
+fi
+
 # 7. Snapshot the baseline for tomorrow's gate — only after a successful
 # publish, so the baseline is always the last data that actually went live.
 # A publish-skipped run (no SITE_ROOT) must NOT advance the baseline to data
@@ -788,5 +811,10 @@ else
     echo "publish skipped — baseline snapshot skipped (stays at last published)"
 fi
 
+if [[ -n "$_r2_failed" ]]; then
+    _stage="r2"
+    echo "FATAL: published on the Machine, but not to R2 (above)" >&2
+    exit 1
+fi
 echo "=== pipeline complete $(_ts) ==="
 # The healthcheck ping is in the EXIT trap, after the backups it vouches for.
