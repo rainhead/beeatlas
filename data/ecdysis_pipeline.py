@@ -451,12 +451,12 @@ def ecdysis_source(zip_bytes: bytes):
 
 
 # --- Skipping a load the tables already hold (ADR 0023 amendment) ---------------
-# The change-probe spares the ZIP build, but the dlt load that follows it took about
-# 2.4 GB and 20 s every night, to replace both tables with the rows they already
-# held. So the loader records what it last loaded, and loads again only when that
-# differs: the archive's bytes, or the code that turns them into rows. The record
-# is a table beside the two it describes, so it travels with them when the DuckDB
-# is restored from a backup or replaced, and can never describe some other copy.
+# The change-probe spares the ZIP build, but the dlt load that follows it still ran
+# every night, to replace both tables with the rows they already held. So the loader
+# records what it last loaded, and loads again only when that differs: the archive's
+# bytes, or the code that turns them into rows. The record is a table beside the two
+# it describes, so it travels with them when the DuckDB is restored from a backup or
+# replaced, and can never describe some other copy.
 LOADED_ARCHIVE_TABLE = "ecdysis_data.loaded_archive"
 ECDYSIS_TABLES = ("ecdysis_data.occurrences", "ecdysis_data.identifications")
 
@@ -678,7 +678,10 @@ def load_ecdysis(dataset_id: int | None = None) -> None:
             destination=dlt.destinations.duckdb(DB_PATH),
             dataset_name="ecdysis_data",
         )
-        load_info = pipeline.run(ecdysis_source(zip_bytes))
+        # Parquet, here and in every dlt loader: by default dlt writes the rows as SQL
+        # INSERT ... VALUES statements, and DuckDB 2.0 takes about 9 GB to parse this
+        # archive's (0.5 GB as Parquet, with identical tables; beeatlas-7n6n).
+        load_info = pipeline.run(ecdysis_source(zip_bytes), loader_file_format="parquet")
         load_info.raise_on_failed_jobs()
         print(load_info)  # noqa: T201
 
@@ -694,7 +697,9 @@ def load_links() -> None:
         destination=dlt.destinations.duckdb(DB_PATH),
         dataset_name="ecdysis_data",
     )
-    load_info = pipeline.run(ecdysis_links_source(db_path=DB_PATH))
+    load_info = pipeline.run(
+        ecdysis_links_source(db_path=DB_PATH), loader_file_format="parquet"
+    )
     print(load_info)  # noqa: T201
 
 

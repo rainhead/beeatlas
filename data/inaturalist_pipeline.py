@@ -176,9 +176,11 @@ def load_observations(full_reload: bool = False) -> None:
     source = inaturalist_source(write_disposition="replace" if full_reload else "merge")
     if full_reload:
         # By hand, with an operator watching: an outage should fail loudly.
-        load_info = pipeline.run(source)
+        load_info = pipeline.run(source, loader_file_format="parquet")
     else:
-        load_info = run_or_keep_last("inaturalist", lambda: pipeline.run(source))
+        load_info = run_or_keep_last(
+            "inaturalist", lambda: pipeline.run(source, loader_file_format="parquet")
+        )
         if load_info is None:
             return
     print(load_info)  # noqa: T201
