@@ -257,8 +257,12 @@ RUN ln -s /data/fly-home /home/app/.fly
 # The environment infra/hostess/nightly.sh used to export on the host. HOME stays
 # /home/app. BEEATLAS_NIGHTLY_IMAGE lets
 # data/nightly.sh run in a container, which it refuses in the Machine's image.
+# DLT_USE_JSON makes dlt use simplejson: orjson, its default, has memory-safety bugs
+# with no fixed release as of 3.13.0. Remove it, and its check in nightly-smoke.sh, once
+# uv.lock holds a fixed orjson (beeatlas-jcwg).
 ENV BEEATLAS_CONTAINER=1 \
     BEEATLAS_NIGHTLY_IMAGE=1 \
+    DLT_USE_JSON=simplejson \
     pnpm_config_verify_deps_before_run=false \
     BASE_DIR=/data \
     SITE_ROOT=/data/htdocs \
