@@ -16,3 +16,10 @@
 # friction is the point: letting a package run code at install time is a
 # decision, so it is written down.
 allowBuilds: {}
+
+# workbox-build 7.4.1, its latest release, asks for glob 11, which has open security
+# advisories itself and through cross-spawn and minimatch. It calls only globSync, so it
+# gets the major version this project already depends on. Remove this once workbox-build
+# asks for glob 13.0.7 or later.
+overrides:
+  workbox-build>glob: ^15.0.0
