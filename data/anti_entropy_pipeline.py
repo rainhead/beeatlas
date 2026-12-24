@@ -95,7 +95,9 @@ def run_anti_entropy(n: int = 200) -> None:
     print(f"Sampled {len(sampled)} observations for anti-entropy check.")  # noqa: T201
     # A transform, so no receipt: a skipped sample costs one night's repair, nothing more.
     load_info = run_or_keep_last(
-        "anti-entropy", lambda: pipeline.run(anti_entropy_source(sampled)), receipt=False
+        "anti-entropy",
+        lambda: pipeline.run(anti_entropy_source(sampled), loader_file_format="parquet"),
+        receipt=False,
     )
     if load_info is None:
         return

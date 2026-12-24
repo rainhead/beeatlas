@@ -73,7 +73,8 @@ def load_projects() -> None:
         dataset_name="inaturalist_data",
     )
     load_info = run_or_keep_last(
-        "projects", lambda: pipeline.run(inaturalist_projects_source(project_ids))
+        "projects",
+        lambda: pipeline.run(inaturalist_projects_source(project_ids), loader_file_format="parquet"),
     )
     if load_info is None:
         return

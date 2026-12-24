@@ -275,7 +275,10 @@ def load_expert_observations() -> None:
         destination=dlt.destinations.duckdb(DB_PATH),
         dataset_name="inat_expert_data",
     )
-    load_info = run_or_keep_last("inat-expert", lambda: pipeline.run(inat_expert_source()))
+    load_info = run_or_keep_last(
+        "inat-expert",
+        lambda: pipeline.run(inat_expert_source(), loader_file_format="parquet"),
+    )
     if load_info is None:
         return
     print(load_info)  # noqa: T201
