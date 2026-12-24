@@ -28,6 +28,13 @@ c.execute(\"LOAD spatial\"); c.execute(\"LOAD sqlite_scanner\")
 print(\"duckdb\", duckdb.__version__, \"dlt\", dlt.__version__)
 ")
 (cd data && bash dbt/run.sh --identity)
+echo "--- dlt uses simplejson, not orjson (DLT_USE_JSON in fly/Dockerfile)"
+(cd data && uv run --frozen --no-sync python -c "
+import sys, dlt
+from dlt.common import json
+assert json._impl_name == \"simplejson\", json._impl_name
+assert \"orjson\" not in sys.modules, \"something else imported orjson\"
+")
 echo "--- the CLIs"
 duckdb -c "LOAD sqlite_scanner; SELECT 1" > /dev/null
 flyctl version
