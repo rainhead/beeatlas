@@ -114,7 +114,8 @@ const RENDER_INPUTS = [
   // Outside src/, but src/ imports it, so tsc reads it.
   'scripts/sw-precache-globs.ts',
   // Under data/, the pipeline tree, but _data/synonyms.js renders the synonym pages and the
-  // species redirect map straight from three of these seeds.
+  // species redirect map straight from two of these seeds. Only people write these files: a
+  // file the pipeline generates belongs in the data dir, which `data` covers (ADR 0052).
   'data/dbt/seeds',
 ];
 

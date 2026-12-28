@@ -32,6 +32,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import path from 'node:path';
 import { ROOT, USER_AGENT } from './config.mjs';
+import { buildDataDir } from '../../lib/build-data-dir.js';
 
 const SEEDS = path.join(ROOT, 'data', 'dbt', 'seeds');
 export const IDENTIFIER_REGISTER_CSV = path.join(SEEDS, 'identifier_register.csv');
@@ -75,14 +76,21 @@ export function parseCsv(text) {
 
 /**
  * Synonym map with int_synonyms' 3-layer precedence: manual (occurrence_synonyms) beats
- * auto_synonyms beats gbif_checklist_synonyms on the same synonym key. Same seeds, same
- * order, so the JS gate and the dbt models fold names identically.
+ * auto_synonyms beats gbif_checklist_synonyms on the same synonym key. Same files, same
+ * order, so the JS gate and the dbt models fold names identically. auto_synonyms.csv is
+ * the pipeline's, in the export (ADR 0052); the other two are committed seeds.
  */
-export function loadSynonyms(seedsDir = SEEDS) {
+export function loadSynonyms(seedsDir = SEEDS, dataDir = buildDataDir(ROOT)) {
   const map = new Map();
-  for (const file of ['occurrence_synonyms.csv', 'auto_synonyms.csv', 'gbif_checklist_synonyms.csv']) {
-    const p = path.join(seedsDir, file);
-    if (!existsSync(p)) continue;
+  for (const p of [
+    path.join(seedsDir, 'occurrence_synonyms.csv'),
+    path.join(dataDir, 'auto_synonyms.csv'),
+    path.join(seedsDir, 'gbif_checklist_synonyms.csv'),
+  ]) {
+    if (!existsSync(p)) {
+      console.warn(`[trust-gate] no ${p}: its synonyms are not applied`);
+      continue;
+    }
     for (const [synonym, accepted] of parseCsv(readFileSync(p, 'utf8')).slice(1)) {
       const key = normalize(synonym);
       if (key && accepted && !map.has(key)) map.set(key, normalize(accepted));

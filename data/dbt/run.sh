@@ -22,6 +22,11 @@ export DBT_PROJECT_DIR="${DBT_PROJECT_DIR:-$DIR}"
 # explicitly, so the `:-` default preserves it and nightly behavior is unchanged.
 export DB_PATH="${DB_PATH:-$(cd "$DIR/.." && pwd)/beeatlas.duckdb}"
 
+# The export, where stg_inat__auto_synonyms reads auto_synonyms.csv: public/data when unset,
+# as for the Python steps, and absolute because of the cd below.
+export EXPORT_DIR="${EXPORT_DIR:-$(cd "$DIR/../.." && pwd)/public/data}"
+[[ "$EXPORT_DIR" == /* ]] || EXPORT_DIR="$PWD/$EXPORT_DIR"
+
 # dbt otherwise asks PyPI on every run whether a newer dbt exists, and prints a
 # banner about dbt v2 when it does. The pin is in uv.lock; the question is noise.
 export DBT_VERSION_CHECK=false

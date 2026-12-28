@@ -507,3 +507,24 @@ def test_inactive_gate_passes_empty(tmp_path, monkeypatch, capsys):
     assert "inactive-gate: OK" in captured.out, (
         f"Expected 'inactive-gate: OK' in stdout, got: {captured.out!r}"
     )
+
+
+# ---------------------------------------------------------------------------
+# ADR 0052 — the synonyms file is data in the export, never a dbt seed
+# ---------------------------------------------------------------------------
+
+
+def test_auto_synonyms_is_written_to_the_export(tmp_path, monkeypatch):
+    """The build receipt hashes dbt/seeds as code, so a file written there blocks publishing."""
+    import resolve_taxon_ids
+
+    monkeypatch.setenv("EXPORT_DIR", str(tmp_path))
+    try:
+        importlib.reload(resolve_taxon_ids)
+        assert resolve_taxon_ids.AUTO_SYNONYMS_CSV == tmp_path / "auto_synonyms.csv"
+        monkeypatch.delenv("EXPORT_DIR")
+        importlib.reload(resolve_taxon_ids)
+        assert resolve_taxon_ids.AUTO_SYNONYMS_CSV.parts[-3:] == ("public", "data", "auto_synonyms.csv")
+    finally:
+        monkeypatch.undo()
+        importlib.reload(resolve_taxon_ids)

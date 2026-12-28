@@ -11,12 +11,12 @@
 // So each synonym keeps a page at its old URL that sends the reader to the
 // accepted one, and says why.
 //
-// Read from the dbt SEEDS, not from a published artifact. The seeds are the
+// Read from the same three files int_synonyms unions. Two are dbt SEEDS, the
 // committed authority for synonymy (ADR 0009 — external authority is baked into
-// git at build time, not looked up), they are the same three arms int_synonyms
-// unions, and reading them here means a synonym added to a seed brings its
-// redirect with it. No new artifact, no manifest key, nothing for the pipeline
-// to publish.
+// git at build time, not looked up), so a synonym added to a seed brings its
+// redirect with it. The third, auto_synonyms.csv, holds the renames the pipeline
+// takes from iNaturalist by itself. Every run writes it, so it is data: it comes
+// from the export, with species.json (ADR 0052).
 //
 // A true 301 would be better for search engines, and SINCE THIS WAS WRITTEN we have
 // one. The obstacle described here — AllowOverride None, so a build-emitted .htaccess
@@ -43,13 +43,19 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import species from './species.js';
+import { buildDataDir } from '../lib/build-data-dir.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const seedsDir = join(here, '..', 'data', 'dbt', 'seeds');
+const repoRoot = join(here, '..');
+const seedsDir = join(repoRoot, 'data', 'dbt', 'seeds');
+const autoSynonyms = join(buildDataDir(repoRoot), 'auto_synonyms.csv');
 
-// The three arms int_synonyms unions, in its precedence order. auto_synonyms is
-// usually header-only; it is read anyway so a future entry is not silently missed.
-const SEEDS = ['occurrence_synonyms.csv', 'auto_synonyms.csv', 'gbif_checklist_synonyms.csv'];
+// The three arms int_synonyms unions, in its precedence order.
+const SYNONYM_FILES = [
+  join(seedsDir, 'occurrence_synonyms.csv'),
+  autoSynonyms,
+  join(seedsDir, 'gbif_checklist_synonyms.csv'),
+];
 
 // The two seed shapes differ, and the header says which is which. The curated seeds
 // end at `source`, whose prose may contain commas, so everything after the second
@@ -69,12 +75,16 @@ function unquoteCsvField(value) {
   return v.slice(1, -1).replace(/""/g, '"'); // RFC4180 escapes a quote by doubling it
 }
 
-function readSynonymSeed(file) {
+function readSynonymFile(file) {
   let text;
   try {
-    text = readFileSync(join(seedsDir, file), 'utf8');
-  } catch {
-    return []; // a seed that no longer exists contributes no redirects
+    text = readFileSync(file, 'utf8');
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+    // An export made before ADR 0052, or a local one the pipeline did not build, has no
+    // auto_synonyms.csv. The site is whole without it but for those few redirects.
+    console.warn(`[synonyms] no ${file}: its old species URLs get no redirect`);
+    return [];
   }
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
   if (lines.length === 0) return [];
@@ -98,8 +108,8 @@ function readSynonymSeed(file) {
 
 // First arm to name a synonym wins, matching int_synonyms' anti-join precedence.
 const bySynonym = new Map();
-for (const file of SEEDS) {
-  for (const row of readSynonymSeed(file)) {
+for (const file of SYNONYM_FILES) {
+  for (const row of readSynonymFile(file)) {
     if (row.synonym && row.accepted && !bySynonym.has(row.synonym)) bySynonym.set(row.synonym, row);
   }
 }

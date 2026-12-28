@@ -34,7 +34,12 @@ from inaturalist_pipeline import _inat_get_with_retry, _INAT_PACE_SECONDS
 DB_PATH = os.environ.get("DB_PATH", str(Path(__file__).parent / "beeatlas.duckdb"))
 UNRESOLVED_CSV = Path(__file__).parent / "lineage_unresolved.csv"
 INAT_TAXA_URL = "https://api.inaturalist.org/v1/taxa"
-AUTO_SYNONYMS_CSV = Path(__file__).parent / "dbt/seeds/auto_synonyms.csv"
+# Data, not a dbt seed: it goes in the export, which dbt and the site render both read and
+# which the nightly sends with its build (ADR 0052). A generated file under dbt/seeds/
+# changes the build receipt's `render` digest, and the Machine then refuses the build.
+AUTO_SYNONYMS_CSV = Path(
+    os.environ.get("EXPORT_DIR", str(Path(__file__).parent.parent / "public" / "data"))
+) / "auto_synonyms.csv"
 INACTIVE_UNRESOLVED_CSV = Path(__file__).parent / "inactive_unresolved.csv"
 INAT_TAXA_ID_URL = "https://api.inaturalist.org/v1/taxa/{}"
 

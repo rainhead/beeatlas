@@ -18,7 +18,7 @@ eleventyExcludeFromCollections: true
     rebuilt without the rules, the reader is still forwarded — just by meta
     refresh instead of a 301. Two mechanisms, one source. -#}
 # BeeAtlas species redirects — GENERATED, do not edit.
-# Source: data/dbt/seeds/*synonyms*.csv via _data/synonyms.js.
+# Source: data/dbt/seeds/*synonyms*.csv and the export's auto_synonyms.csv, via _data/synonyms.js.
 # Consumed by: RewriteMap species_redirect (beeatlas.net vhost).
 # Format: <old-path> <accepted-path>, one per line.
 {% for r in synonyms.redirects -%}

@@ -51,7 +51,8 @@ Decisions with rationale and rejected alternatives. Add a new numbered record wh
 | [0045](0045-a-deploy-renders-only-when-a-page-input-changed.md) | A deploy re-renders the site only when something a page is built from changed | Accepted |
 | [0046](0046-the-nightly-runs-on-hostess-and-the-machine-keeps-the-interactive-parts.md) | The nightly runs on Hostess, and the Machine keeps only the interactive parts | Accepted (amended by [0047](0047-the-nightly-runs-in-a-container-on-hostess.md): in a container, not from host checkouts) |
 | [0047](0047-the-nightly-runs-in-a-container-on-hostess.md) | The nightly runs in a container on Hostess, built from the Machine's Dockerfile | Accepted |
-| [0048](0048-inaturalist-settles-spelling-disagreements.md) | iNaturalist settles spelling disagreements between name sources | Accepted |
+| [0048](0048-inaturalist-settles-spelling-disagreements.md) | iNaturalist settles spelling disagreements between name sources | Accepted (amended by [0052](0052-synonyms-the-pipeline-makes-are-data.md): the pipeline writes its renames to the export) |
 | [0049](0049-a-species-trait-is-a-set-of-sourced-assertions.md) | A species trait is a set of sourced assertions, read by Stelis's taxon reasoning | Accepted |
 | [0050](0050-the-washington-checklist-is-generated-from-the-papers-text.md) | The Washington checklist is generated from the paper's text | Accepted |
 | [0051](0051-beeatlas-is-a-static-site.md) | BeeAtlas is a static site: notes live in git, and Cloudflare R2 serves what Hostess builds | Accepted |
+| [0052](0052-synonyms-the-pipeline-makes-are-data.md) | Synonyms the pipeline makes are data in the export, not a dbt seed | Accepted |
