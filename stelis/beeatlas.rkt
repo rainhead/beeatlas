@@ -255,6 +255,9 @@
     ecoregions_l4.clean.geojson
     seasonality.json photos.json species_hosts.json higher_taxa.json
     taxon_presence.json
+    ;; inactive-remap's 1-successor remaps: read by dbt-build, and by the site render
+    ;; for its redirects (beeatlas ADR 0052)
+    auto_synonyms.csv
     species_reasoning.json species_dependencies.json))
 
 ;; The artifacts the CLIENT fetches at runtime, and so the ones worth compressing
@@ -302,9 +305,6 @@
                              ;; five OTHER tasks open the CSV directly, and for
                              ;; those it is data they read, not code they run.
                              'occurrence_synonyms.csv    (seed-file "occurrence_synonyms.csv")
-                             ;; the one seed a graph task WRITES on the pipeline
-                             ;; path (st-6w9): inactive-remap's 1-successor remaps
-                             'auto_synonyms.csv          (seed-file "auto_synonyms.csv")
                              ;; the hand-authored collecting sites (st-eo0)
                              'places.toml (build-path BEEATLAS "content" "places.toml")
                              ;; the trait assertion files, one per source, and
@@ -660,15 +660,14 @@
    ;; each has a producer as 'derived requires.
    (make-artifact 'lineage_unresolved.csv       'file #:provenance 'derived)
    (make-artifact 'inactive_unresolved.csv      'file #:provenance 'derived)
-   ;; A dbt SEED that inactive-remap writes (st-6w9) — the only one a graph task
-   ;; writes on the pipeline path; gbif_checklist_synonyms.csv and
-   ;; curated_taxon_ids.csv are written only by the manual --refresh-checklist,
-   ;; behind a guard the graph never opens. Derived, though git-tracked: every run
-   ;; rewrites it whole from the bridge, taxa.csv.gz and iNat, carrying nothing
-   ;; forward (a taxon skipped on a transient API failure just drops out until the
-   ;; next run), so a rebuild from scratch loses nothing. Undeclared, it was a
-   ;; channel between the graph and dbt that the graph modeled in neither
-   ;; direction — found by --trace-reads' undeclared-WRITE section.
+   ;; The synonyms inactive-remap makes (st-6w9), in the export. It was a dbt seed
+   ;; until beeatlas ADR 0052: no graph task writes under seeds/ now
+   ;; (gbif_checklist_synonyms.csv and curated_taxon_ids.csv are written only by the
+   ;; manual --refresh-checklist, behind a guard the graph never opens), and
+   ;; beeatlas-contract-test.rkt checks that none does. Derived: every run rewrites it
+   ;; whole from the bridge, taxa.csv.gz and iNat, carrying nothing forward (a taxon
+   ;; skipped on a transient API failure just drops out until the next run), so a
+   ;; rebuild from scratch loses nothing.
    (make-artifact 'auto_synonyms.csv            'file #:provenance 'derived)
    ;; topology-postprocess reads each raw region mart @export copy and writes a
    ;; distinctly-named cleaned sibling (beeatlas-hyq made this non-in-place): the
@@ -979,9 +978,7 @@
                          corrections-verified
                          canonical_to_taxon_id resolution-verified
                          inactive_remaps inactive-verified
-                         ;; a seed inactive-remap writes (st-6w9): data, so it is
-                         ;; addressed here and NOT also as a seeds/ code file
-                         ;; (cache.rkt drops a declared input from the code side)
+                         ;; stg_inat__auto_synonyms reads it from the export
                          auto_synonyms.csv
                          taxon_lineage_extended host_plant_lineage
                          plant_genus_families

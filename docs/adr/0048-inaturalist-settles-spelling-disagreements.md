@@ -1,7 +1,7 @@
 # 0048 — iNaturalist settles spelling disagreements between name sources
 
 Date: 2026-11-30
-Status: Accepted
+Status: Accepted; amended by [0052](0052-synonyms-the-pipeline-makes-are-data.md): the renames the pipeline makes go to `auto_synonyms.csv` in the export, no longer to a seed
 Supersedes [0043](0043-itis-settles-spelling-disagreements.md), which chose ITIS. Keeps everything else 0043 decided: one kept name per species, each other spelling a row in [`occurrence_synonyms.csv`](../../data/dbt/seeds/occurrence_synonyms.csv), old URLs redirected to the kept name's page. Work: `beeatlas-gxli`.
 
 ## Context

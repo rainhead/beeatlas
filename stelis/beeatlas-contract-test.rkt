@@ -60,6 +60,23 @@ in-process, or a sibling is written and never read), so nothing else would catch
      (check-not-false (hash-ref (graph-artifacts beeatlas-graph) a #f)
                       (format "~a is precompressed but is not an artifact in the graph" a)))])
 
+;; --- no task writes a dbt seed (beeatlas ADR 0052) ------------------------------
+;;
+;; The site's build receipt hashes data/dbt/seeds as code. A task that writes a file
+;; there gives the nightly a different digest from the checkout it is published to, and
+;; the publish is refused until someone commits what the task wrote. That happened three
+;; times with auto_synonyms.csv.
+(let ([seeds (path->string (simplify-path (build-path BEEATLAS "data" "dbt" "seeds/") #f))])
+  (define (in-seeds? a)
+    (define p (beeatlas-path a (build-path "/export")))
+    (and p (string-prefix? (path->string (simplify-path p #f)) seeds)))
+  (check-true (in-seeds? 'occurrence_synonyms.csv)
+              "a curated seed resolves under data/dbt/seeds — if not, this check is blind")
+  (for* ([(name t) (in-hash (graph-tasks beeatlas-graph))]
+         [out (in-list (task-outputs t))])
+    (check-false (in-seeds? out)
+                 (format "~a writes ~a under data/dbt/seeds; write it to the export" name out))))
+
 ;; --- dbt's sources vs. dbt-build's declared inputs (st-7hw) --------------------
 ;;
 ;; dbt-build is the graph's one opaque task: nine mart outputs from a `run.sh build'

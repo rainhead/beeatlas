@@ -27,6 +27,18 @@ models:
           - not_null    # VERIFIED: 10,845 rows post-filter (tombstone excluded in staging view)
           - unique      # VERIFIED unique: 10,845 distinct / 10,845 rows
 
+  - name: stg_inat__auto_synonyms
+    columns:
+      - name: synonym
+        data_tests:
+          - not_null
+          - unique
+      - name: accepted_name
+        data_tests:
+          - not_null
+      - name: source
+        description: "Auto-generated: 'inat-inactive-remap:{inactive_taxon_id}'"
+
   - name: stg_inat__canonical_to_taxon_id
     columns:
       - name: canonical_name

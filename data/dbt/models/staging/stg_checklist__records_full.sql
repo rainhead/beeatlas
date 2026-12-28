@@ -4,7 +4,7 @@
 -- _load_checklist_records_full(); slash compounds resolved to LCA taxon_id by Plan 135-03).
 --
 -- Synonym resolution: int_synonyms (single 3-arm subsystem, RCN-06) — GBIF checklist synonyms
--- are the third arm, lowest precedence (manual occurrence_synonyms + iNat auto_synonyms win).
+-- are the third arm, lowest precedence (manual occurrence_synonyms + iNat stg_inat__auto_synonyms win).
 -- taxon_id bridge: stg_inat__canonical_to_taxon_id (exact match), then stg_inat__genus_taxon_ids
 -- fallback for genus-only names (single-token canonical_name with no space).
 --
