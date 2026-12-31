@@ -46,7 +46,7 @@ jobs:
       # no `fly` alias, so the script calls `flyctl`.
       - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
         with:
-          version: 0.4.121
+          version: 0.5.45
       - name: Build and push the image
         run: fly/deploy.sh build
         env:
