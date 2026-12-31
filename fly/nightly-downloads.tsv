@@ -4,4 +4,4 @@
 #
 # flyctl's sha256 is the one its release lists in flyctl_<v>_checksums.txt.
 
-flyctl	2f96f16e9ccaf273acb17ef39bd018de4fea8bf4ee905e85de93ca2a723b03fb	https://github.com/superfly/flyctl/releases/download/v0.5.10/flyctl_0.5.10_Linux_x86_64.tar.gz
+flyctl	e0085b27f106b814b3a11105619212332db7afd5c5e707e91906cbc0dddc24f5	https://github.com/superfly/flyctl/releases/download/v0.5.45/flyctl_0.5.45_Linux_x86_64.tar.gz

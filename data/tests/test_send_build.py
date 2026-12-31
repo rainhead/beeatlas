@@ -27,8 +27,8 @@ fi
 case "$CHECK" in
     current) echo "build receipt current (3 files in _site)" ;;
     stale)   echo "build receipt stale: render changed since the last full build (a → b)" >&2
-             echo "Error: ssh shell: Process exited with status 1" >&2; exit 1 ;;
-    lock)    echo "Error: ssh shell: Process exited with status 1" >&2; exit 1 ;;
+             exit 1 ;;
+    lock)    exit 1 ;;
 esac
 """
 

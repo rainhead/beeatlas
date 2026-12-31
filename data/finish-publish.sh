@@ -13,8 +13,8 @@
 #      and the build receipt and Vite manifest under .cache.
 #   3. Merge-swap the installed _site into the served root (data/merge-swap.sh).
 #
-# The last line of output is "finish-publish: <outcome>", because flyctl does not pass
-# the exit status through. Outcomes, with the exit status a local caller sees:
+# The last line of output is "finish-publish: <outcome>", because flyctl's exit status
+# is 1 both when this fails and when the connection does. Outcomes, with the exit status:
 #   published  0   the site now serves this build
 #   stale      79  the staged build does not match this checkout; nothing changed
 #   busy       75  a lock was held past its wait; nothing changed
