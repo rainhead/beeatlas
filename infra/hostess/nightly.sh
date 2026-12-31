@@ -129,8 +129,8 @@ main() {
 
 # _pinned_flyctl: print the path of the flyctl that main's fly/nightly-downloads.tsv
 # pins, fetching it with main's fly/fetch.sh if this layout does not have it yet.
-# Never the host's own flyctl, which updates itself: v0.5.26 tunnels SSH through a
-# gateway that refuses the nightly's SSH-only token, and the run that met it stopped
+# Never the host's own flyctl, which updates itself: v0.5.26 tunnelled SSH through a
+# gateway that refused the nightly's SSH-only token, and the run that met it stopped
 # before building (beeatlas-88u1). FLY_NO_UPDATE_CHECK (main) keeps it from updating
 # itself; as a second guard, the archive is kept and checked each run, and the binary
 # unpacked from it afresh.

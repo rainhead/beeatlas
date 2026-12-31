@@ -182,7 +182,8 @@ place, but several trees cannot change at one instant. A finishing step that die
 no receipt, so the next note save or deploy renders in full from whatever the trees then hold.
 
 **The outcome travels as the last line of output.** `flyctl ssh console` reports any failure of
-the remote command as exit 1, so the finishing step prints `finish-publish: published`, `stale`,
+the remote command as exit 1 (until v0.5.24; since then it passes the command's own status on, which
+still can't be told from a failed connection when it is 1), so the finishing step prints `finish-publish: published`, `stale`,
 `busy` or `failed`, and Hostess reads that line. `stale` makes `data/nightly.sh` exit 79, and
 Hostess's wrapper builds again at the Machine's new commit, once, and only if that commit has
 really changed.

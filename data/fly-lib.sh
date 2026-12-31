@@ -6,9 +6,12 @@
 # already passed every gate. Fly's API failing for a minute is not a reason to lose a
 # night, so a failed call is tried again. Two kinds of failure are not retried:
 #
-#   - The remote command ran and failed. flyctl reports that as "Process exited with
-#     status N" (and exits 1, whatever N was). Running it again would fail again, or
-#     worse, wait out the same ten-minute lock a second time.
+#   - The remote command ran and failed. flyctl then exits with the command's own
+#     status and adds nothing to its output (since 0.5.24), whereas a failure of
+#     flyctl's own prints a line starting "Error: ". So only a call with such a line
+#     is tried again. Running a failed command again would fail again, or worse, wait
+#     out the same ten-minute lock a second time. (A remote command that prints such a
+#     line itself is repeated needlessly, which is safe, because of the next rule.)
 #   - The caller says the command must not run twice. Pass only commands that are safe
 #     to repeat: reading a value, copying a tree, rsync. data/finish-publish.sh is
 #     not one, so data/nightly.sh retries only a no-op before it (fly_reachable).
@@ -29,7 +32,7 @@ fly_retry() {
         rc=0
         "$@" 2> "$err" || rc=$?
         cat "$err" >&2
-        if [[ $rc -eq 0 ]] || grep -q 'Process exited with status' "$err" || [[ -z "$wait" ]]; then
+        if [[ $rc -eq 0 ]] || ! grep -q '^Error: ' "$err" || [[ -z "$wait" ]]; then
             break
         fi
         echo "  the call to the Machine failed (rc=$rc); trying again in ${wait}s" >&2

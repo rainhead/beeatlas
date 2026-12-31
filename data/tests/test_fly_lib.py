@@ -2,8 +2,9 @@
 (data/fly-lib.sh, beeatlas-uibw.10).
 
 A fake flyctl fails a given number of times before it succeeds, with the message Fly's
-API gave on 2026-11-01, or with the message flyctl gives when the remote command ran
-and exited non-zero. These run the real fly_retry in bash with the waits set to zero.
+API gave on 2026-11-01, or as flyctl does when the remote command ran and exited
+non-zero: with that status, and no message of its own. These run the real fly_retry in
+bash with the waits set to zero.
 """
 
 import subprocess
@@ -19,8 +20,8 @@ n=$(cat "$COUNTER")
 echo $((n - 1)) > "$COUNTER"
 echo "call" >> "$CALLS"
 if [ "$n" -gt 0 ]; then
-    echo "$FAILURE" >&2
-    exit 1
+    [ -z "$FAILURE" ] || echo "$FAILURE" >&2
+    exit "$STATUS"
 fi
 printf 'payload\\n'
 """
@@ -29,7 +30,6 @@ API_503 = (
     "Error: failed retrieving organization for app beeatlas: failed to get organization "
     "peter-abrahamsen (status 503): <html><body><h1>503 Service Unavailable</h1>"
 )
-REMOTE_FAILED = "Error: ssh shell: Process exited with status 7"
 
 
 @pytest.fixture
@@ -40,7 +40,7 @@ def fake(tmp_path):
     return tmp_path
 
 
-def run(fake: Path, failures: int, message: str, waits: str = "0 0 0"):
+def run(fake: Path, failures: int, message: str, waits: str = "0 0 0", status: int = 1):
     (fake / "counter").write_text(str(failures))
     (fake / "calls").write_text("")
     script = f'. "{FLY_LIB}"; fly_retry "{fake}/flyctl" ssh console -C true'
@@ -49,7 +49,7 @@ def run(fake: Path, failures: int, message: str, waits: str = "0 0 0"):
         capture_output=True, text=True,
         env={"PATH": "/usr/bin:/bin", "COUNTER": str(fake / "counter"),
              "CALLS": str(fake / "calls"), "FAILURE": message,
-             "FLY_RETRY_WAITS": waits},
+             "STATUS": str(status), "FLY_RETRY_WAITS": waits},
     )
     calls = len((fake / "calls").read_text().splitlines())
     return r, calls
@@ -69,10 +69,16 @@ def test_retries_stop_after_the_last_wait(fake):
     assert calls == 3
 
 
-def test_a_remote_command_that_ran_and_failed_is_not_tried_again(fake):
+@pytest.mark.parametrize("status, message", [
+    (1, ""),  # as when flock gives up on a lock
+    (7, "the command's own complaint"),
+    # What rsync adds when the command behind data/fly-rsh.sh failed
+    (12, "rsync error: error in rsync protocol data stream (code 12) at io.c(232)"),
+])
+def test_a_remote_command_that_ran_and_failed_is_not_tried_again(fake, status, message):
     """Running it again would fail again, or wait out the same lock a second time."""
-    r, calls = run(fake, failures=1, message=REMOTE_FAILED)
-    assert r.returncode == 1
+    r, calls = run(fake, failures=1, message=message, status=status)
+    assert r.returncode == status
     assert calls == 1
 
 

@@ -739,7 +739,8 @@ if [[ -n "${SEND_TO_FLY_APP:-}" ]]; then
         _t0=$(date +%s)
         # Not retried: it publishes, and a dropped connection does not stop it on the
         # Machine. Only the no-op before it is (fly_reachable). Its outcome is its last
-        # line, because flyctl reports any remote failure as exit 1.
+        # line, not flyctl's exit status, which is 1 both when the step fails and when
+        # the connection does.
         fly_reachable "$SEND_TO_FLY_APP"
         _finish_log="$VAR_DIR/finish-publish.log"
         "${FLYCTL:-flyctl}" ssh console -q -a "$SEND_TO_FLY_APP" \

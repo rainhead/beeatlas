@@ -159,11 +159,22 @@ new one, put it in `nightly.env`, and revoke the old one by its name, `hostess n
 The wrapper reads the commit before there is an image, so it runs flyctl on Hostess,
 but never the host's own copy: it fetches the version `fly/nightly-downloads.tsv` pins
 on main, the same one the image has, into `bin/`. The copy in `~/.fly/bin` updates
-itself, and on 2026-12-03 it moved to v0.5.26, which opens SSH through a gateway that
-refuses this token (`token not authorized for wireguard access`), so the next run
-stopped before building (`beeatlas-88u1`). Before moving the pin past v0.5.2x, check that
-the new version still opens SSH with this token, or the container's calls fail the same
-way. Setting `FLYCTL` for a run uses that binary instead.
+itself, and on 2026-12-03 it moved to v0.5.26, which opened SSH through a gateway that
+refused this token (`token not authorized for wireguard access`), so the next run
+stopped before building (`beeatlas-88u1`). flyctl v0.5.39 fixed that
+([superfly/flyctl#6348](https://github.com/superfly/flyctl/pull/6348)). Before moving the
+pin again, check two things with the new version and this token: that it opens SSH, and
+that a remote command's failure still gives the command's own exit status with no line
+starting `Error: `, which is how `data/fly-lib.sh` tells it from a failure at Fly:
+
+```bash
+systemd-run --user --quiet --pipe --wait --collect \
+    -p EnvironmentFile="$HOME/.config/beeatlas/nightly.env" \
+    -E FLY_NO_UPDATE_CHECK=1 -E FLY_AGENT_ISOLATED=1 -E FLY_CONFIG_DIR="$(mktemp -d)" \
+    /path/to/new/flyctl ssh console -q -a beeatlas -C "sh -c 'exit 7'"; echo $?   # 7
+```
+
+Setting `FLYCTL` for a run uses that binary instead.
 
 `flyctl ssh console -C` runs its command without a shell. Send anything longer than one
 command as a script on standard input, `-C 'sh -s' < script.sh`; see
